@@ -159,7 +159,7 @@ jobs:
         # artifacts as well as versions; --only-binary keeps an absent
         # wheel a loud failure rather than an unpinned source build.
         run: |
-          python3 -m pip install --require-hashes --only-binary=:all: -r .github/workflows/requirements-test.txt
+          .github/scripts/retry.sh python3 -m pip install --require-hashes --only-binary=:all: -r .github/workflows/requirements-test.txt
 
       # The cell is the OS and the Python minor, as the floor's record names
       # it, so a second minor gets its own timing and coverage records

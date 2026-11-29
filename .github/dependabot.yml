@@ -7,7 +7,7 @@ updates:
     schedule:
       interval: weekly
       day: wednesday
-      time: "04:23"
+      time: "04:30"
       timezone: Etc/UTC
     # Dependabot writes its own commit messages, so the convention in
     # CONTRIBUTING.md only holds for them if it is configured here. `include:
@@ -36,7 +36,7 @@ updates:
     schedule:
       interval: weekly
       day: wednesday
-      time: "04:23"
+      time: "04:30"
       timezone: Etc/UTC
     # The entry above watches this repository's actions, and the ecosystem it
     # belongs to never reads a requirements file: the zizmor pin in this

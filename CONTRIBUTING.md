@@ -139,6 +139,16 @@ floor is the opposite: it only rises, and never on a dip — a measurement
 must clear the recorded one by more than the hysteresis before the floor
 moves at all.
 
+That job runs the action as `uses: ./`, on purpose: the README block is
+tested as consumers install it, and `test_the_own_gate_mirrors_the_block`
+pins the job to it. The freshness check reads a `uses: ./` step in a job
+the required `aggregate` reaches as reading every tracked file, so in this
+repository every commit to `main`, the ratchet records included, makes
+every open pull request head stale until it rebases. That cost is accepted
+rather than running the runner inline, which would stop this repository's
+CI from executing the composite action itself on a real runner; the suite
+only emulates its steps.
+
 ## Commit messages
 
 Conventional Commits, and the scope is **required** rather than optional:
