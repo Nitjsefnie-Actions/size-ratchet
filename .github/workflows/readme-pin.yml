@@ -1,0 +1,26 @@
+name: readme-pin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readme-pin-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readme-pin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Nitjsefnie-Actions/readme-pin@b638fc258aeaf6cb8cbdaa5e528dcba7ea95501a # v1.0.0
+        with:
+          action: Nitjsefnie-Actions/size-ratchet
