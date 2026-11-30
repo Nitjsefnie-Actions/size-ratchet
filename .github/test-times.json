@@ -50,14 +50,8 @@
         19.25,
         8.66
       ],
-      "tests/test_readme_pin.py": [
-        0.01
-      ],
       "tests/test_records.py": [
         1.01
-      ],
-      "tests/test_release_dispatch.py": [
-        0.82
       ],
       "tests/test_trees.py": [
         10.11,
@@ -114,14 +108,8 @@
         6.15,
         9.01
       ],
-      "tests/test_readme_pin.py": [
-        0.02
-      ],
       "tests/test_records.py": [
         0.36
-      ],
-      "tests/test_release_dispatch.py": [
-        0.58
       ],
       "tests/test_trees.py": [
         7.16,
