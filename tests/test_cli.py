@@ -409,4 +409,3 @@ def test_stale_is_validated_in_tighten_mode_too(tmp_path):
     done = run_gate(repo, 'tighten', stale='bogus')
     assert done.returncode == 2
     assert 'input stale must be warn or fail' in done.stderr
-

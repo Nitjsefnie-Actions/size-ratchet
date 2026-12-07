@@ -131,7 +131,7 @@ def test_read_document_names_the_member_holding_a_non_object(tmp_path, member):
 @pytest.mark.parametrize('member', ['baseline', 'sizes'])
 @pytest.mark.parametrize('count', ['true', '-1'])
 def test_read_document_names_the_member_holding_a_bad_entry(tmp_path, member,
-                                                             count):
+                                                            count):
     path = tmp_path / 'doc.json'
     path.write_text(f'{{"schema_version": 1, "{member}": {{"a.py": {count}}}}}\n')
     with pytest.raises(ValueError) as raised:

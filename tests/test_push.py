@@ -178,7 +178,7 @@ def test_a_pull_request_never_pushes(tmp_path):
 
 def test_the_key_is_a_0600_file_for_pinned_ssh_and_gone_after(tmp_path):
     # A stand-in ssh records what git hands it and refuses the connection.
-    repo, sha, _ = loose_repo(tmp_path)
+    repo, _, _ = loose_repo(tmp_path)
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
     log = tmp_path / 'ssh.log'

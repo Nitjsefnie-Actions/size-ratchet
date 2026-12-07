@@ -31,7 +31,9 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: pip
-    directory: "/.github/workflows"
+    directories:
+      - "/"
+      - "/.github/workflows"
     open-pull-requests-limit: 5
     schedule:
       interval: weekly

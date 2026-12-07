@@ -25,6 +25,7 @@ from records import diff_report, diff_report_subset
 
 # Re-exported: the policy prices files by these, and callers reach them here.
 from config import DEFAULT_CEILING, TYPES, Policy, type_of  # noqa: E402,F401
+__all__ = ('DEFAULT_CEILING', 'TYPES', 'Policy', 'type_of')
 
 GROWTH_REMEDY = (
     'A recorded number is never raised by hand and no entry is added by '
