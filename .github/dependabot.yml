@@ -51,3 +51,17 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    # A bump a pinned parent's bound refuses fails every job that installs
+    # requirements-lint.txt. astroid moves with pylint (astroid<=4.4),
+    # never alone, so it skips every version update; mccabe (<0.8) skips
+    # minor and major, isort (<10) major, as read from the pinned pylint's
+    # metadata.
+    # `update-types` binds version updates only: a security update still
+    # proposes its fix. After a pylint bump, re-derive this list.
+    ignore:
+      - dependency-name: astroid
+        update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: isort
+        update-types: ["version-update:semver-major"]
+      - dependency-name: mccabe
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
