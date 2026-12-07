@@ -235,4 +235,3 @@ def test_an_entry_is_refused_exactly_when_git_cannot_track_it(tmp_path):
 def test_a_ceiling_must_be_plain_decimal_digits(value):
     with pytest.raises(ValueError, match='input ceilings line 1 .*not a positive integer'):
         config.parse_ceilings(f'source: {value}\n')
-

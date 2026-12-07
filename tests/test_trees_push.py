@@ -19,8 +19,8 @@ SPLICED = ('{\n  "baseline": {\n    "src/x.py": 520\n  },\n  "trees": {\n'
 LOOSE = '~ tests/: required 15, recorded 20'
 
 
-def pushed_repo(tmp_path, records, files=TREE):
-    repo = make_repo(tmp_path, files)
+def pushed_repo(tmp_path, records, files=None):
+    repo = make_repo(tmp_path, TREE if files is None else files)
     if records is not None:
         add_and_commit(repo, RECORDS, records, 'carry the records')
     remote = tmp_path / 'remote.git'

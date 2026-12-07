@@ -9,10 +9,10 @@ import yaml
 from tests._block_harness import (BLOCK_IF, block_step_if, block_with_inputs,
                                   eval_expression, install_block,
                                   MEASURE, PUSH,
-                                  install_block_text, push_run_starts,
+                                  push_run_starts,
                                   run_block_as_called)
 from tests.helpers import (add_and_commit, git, head, make_repo, put_records,
-                           records, run_gate, write_files)
+                           run_gate)
 
 ACTION_ROOT = Path(__file__).resolve().parents[1]
 RECORDS = '.github/size-baseline.json'

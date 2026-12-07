@@ -1,0 +1,28 @@
+# Defect-oriented pylint policy: this gate exists to find correctness
+# defects, not style opinions. Style, convention and refactor checks are
+# OFF and error/warning checks are ON, so a red lint build is always a
+# finding about the code's behaviour and never about its formatting.
+# Formatting itself stays with pycodestyle, whose exit code — not any
+# score line — is that gate's verdict.
+#
+# The list below turns off the style categories (C = convention,
+# R = refactor, I = information) wholesale, then names exactly one
+# warning to switch off as well, because a real finding forced it: a
+# tree-wide run with it enabled (pylint 4.1.5, 2026-12-07) reports 8
+# findings and no other message. The E/W categories are never named in an
+# `enable=` afterwards — a later category-level enable re-enables every
+# specific message listed before it — so what stays off stays off. No
+# entry below is dead.
+
+[MASTER]
+# The suites import `scripts.ci` from the repository root, as pytest runs them.
+init-hook=import sys; sys.path.insert(0, '.')
+
+[MESSAGES CONTROL]
+# subprocess-run-check — the suites inspect returncode themselves and
+#   print their own failure diagnostics; check=True would raise before
+#   the assertion that explains what actually went wrong.
+disable=C,
+    R,
+    I,
+    subprocess-run-check

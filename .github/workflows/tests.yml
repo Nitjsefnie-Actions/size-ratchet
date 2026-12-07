@@ -8,7 +8,7 @@ name: tests
 # the floor in .github/ci-thresholds.json.
 # The action itself imports the standard library and nothing else; the
 # suite does not: it needs pytest and PyYAML from the hash-pinned
-# .github/workflows/requirements-test.txt, into the interpreter
+# requirements-test.txt, into the interpreter
 # actions/setup-python provides (see the Install the regression toolchain
 # step), and `run` installs its own pinned pytest and coverage toolchain
 # into that interpreter.
@@ -159,7 +159,7 @@ jobs:
         # artifacts as well as versions; --only-binary keeps an absent
         # wheel a loud failure rather than an unpinned source build.
         run: |
-          .github/scripts/retry.sh python3 -m pip install --require-hashes --only-binary=:all: -r .github/workflows/requirements-test.txt
+          .github/scripts/retry.sh python3 -m pip install --require-hashes --only-binary=:all: -r requirements-test.txt
 
       # The cell is the OS and the Python minor, as the floor's record names
       # it, so a second minor gets its own timing and coverage records
@@ -171,6 +171,9 @@ jobs:
           times: .github/test-times.json
           cell: ${{ matrix.os }}-py3.15
           shard: ${{ matrix.shard }}
+
+      - name: Lint Python
+        run: python3 -m ruff check --select E9,F63,F7,F82 .
 
   report:
     needs: suites

@@ -9,6 +9,12 @@
 !run.py
 !pytest.ini
 !.coveragerc
+!requirements-lint.txt
+!requirements-test.txt
+!pyrightconfig.json
+!pyright-baseline.json
+!.pylintrc
+!setup.cfg
 !scripts/
 scripts/*
 !scripts/ci/
