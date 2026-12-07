@@ -12,7 +12,8 @@
       "tests/test_called_block.py": [
         7.25,
         10.02,
-        3.65
+        3.65,
+        13.55
       ],
       "tests/test_check_seed.py": [
         8.25,
