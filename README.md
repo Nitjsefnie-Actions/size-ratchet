@@ -148,16 +148,20 @@ loose record is never a failure, and a record its file grew past stays
 as recorded, never raised: growth fails the next pull request checked
 against it, the one that causes it unless two merged pull requests grew
 the file together.
-The run fails only on a malformed records file, a refused push, or a
-tree total above its budget (see Tree budgets). When the push is
-refused and a fresh read of the remote shows the branch moved past `github.sha`, the
-run pushes nothing and passes with a notice — the newer push's run
-measures again; the action never merges or rebases a records file. A
-refusal while the branch stands still fails the run and names it.
+The run fails on a malformed records file, a refused push, an unreachable
+remote, or a tree total above its budget (see Tree budgets).
+After a failed push, the action reads the remote branch. If the tip is
+the records commit, it reports a successful push even if the reply was
+lost. If a different commit has replaced `github.sha`, the run passes
+with a notice and the newer run measures again. The action never merges
+or rebases a records file. A refusal while the branch stands still fails
+the run and names the branch.
+
 On a network failure, the action retries the push or branch read up to
-twice, waiting one second and then two. Before each new push it checks
-that the branch still points to `github.sha`. If the branch cannot be
-read after retries, the run fails without another push.
+twice, waiting one second and then two. It pushes again only if the tip
+is still `github.sha`. If the branch cannot be read, the run fails without
+another push. A failed connection reports the number of push attempts
+and the last error.
 
 `push-key` is an SSH write deploy key, the secret
 `MASTER_PUSH_DEPLOY_KEY` of a `<default branch>-push` environment whose

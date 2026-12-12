@@ -36,47 +36,36 @@ def deliver(repo, remote, key='dummy-key', sha=None, **inputs):
 
 
 @pytest.mark.parametrize('inputs', [{}, {'records': './' + RECORDS}])
-def test_a_loose_record_is_committed_on_top_of_the_pushed_sha(tmp_path, inputs):
+def test_records_commit_lands_on_the_pushed_sha_and_its_own_run_pushes_nothing(tmp_path, inputs):
     repo, sha, remote = loose_repo(tmp_path)
     # No hook of the checkout runs beside the key.
     hook = repo / '.git' / 'hooks' / 'pre-push'
     hook.write_text('#!/bin/sh\nexit 1\n')
     hook.chmod(0o755)
     done = deliver(repo, remote, **inputs)
-    assert done[MEASURE].returncode == 0, done[MEASURE].stderr
-    assert '~ src/x.py: required 520, recorded 550' in done[MEASURE].stdout
+    assert done[MEASURE].returncode == 0 and '~ src/x.py: required 520, recorded 550' in done[MEASURE].stdout
     assert done[PUSH].returncode == 0, done[PUSH].stderr
     tip = git(remote, 'rev-parse', 'main').strip()
     assert git(remote, 'rev-parse', f'{tip}^').strip() == sha
     assert git(remote, 'diff', '--name-only', sha, tip) == RECORDS + '\n'
-    assert git(remote, 'show', f'{tip}:{RECORDS}') == (
-        '{\n  "schema_version": 1,\n  "baseline": {\n'
-        '    "src/x.py": 520\n  }\n}\n')
-    assert git(remote, 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%B', tip) \
-        == f'{BOT}|{BOT}|ci: tighten size-ratchet records\n\n'
+    assert git(remote, 'show', f'{tip}:{RECORDS}') == '{\n  "schema_version": 1,\n  "baseline": {\n    "src/x.py": 520\n  }\n}\n'
+    assert git(remote, 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%B', tip) == f'{BOT}|{BOT}|ci: tighten size-ratchet records\n\n'
     # The checkout itself is untouched: only objects were written.
-    assert head(repo) == sha
-    assert git(repo, 'status', '--porcelain') == ''
-
-
-def test_the_records_commit_s_own_run_pushes_nothing(tmp_path):
-    repo, _, remote = loose_repo(tmp_path)
-    assert deliver(repo, remote)[PUSH].returncode == 0
-    landed = git(remote, 'rev-parse', 'main').strip()
+    assert head(repo) == sha and git(repo, 'status', '--porcelain') == ''
     git(repo, 'fetch', '-q', str(remote), 'main')
-    git(repo, 'checkout', '-q', landed)
+    git(repo, 'checkout', '-q', tip)
     done = deliver(repo, remote)
     assert done[MEASURE].returncode == 0, done[MEASURE].stderr
-    assert 'nothing to push' in done[MEASURE].stdout
-    assert PUSH not in done
-    assert git(remote, 'rev-parse', 'main').strip() == landed
+    assert 'nothing to push' in done[MEASURE].stdout and PUSH not in done
+    assert git(remote, 'rev-parse', 'main').strip() == tip
 
 
 @pytest.mark.parametrize('pushes,reads,pauses,status', [
+    ([b'landed'], [None], [1], 0),
     ([b'Could not resolve hostname', b'Connection reset by peer', None], [None, None], [1, 2], 0),
     ([b'Connection refused'], [b'Connection timed out', b'Connection reset', b'moved'], [1, 1, 2], 0),
     ([b'Connection closed by host port 22', None], [b'kex_exchange_identification: Connection closed by remote host', None], [1, 1], 0),
-    ([b'Connection timed out'] * 3, [None] * 3, [1, 2], 2),
+    ([b'Connection reset', b'Connection refused', b'Connection timed out'], [None] * 3, [1, 2], 2),
     ([b'timeout', None], [b'timeout', None], [1, 1], 0),
     ([b'Connection reset'], [b'Permission denied'], [1], 2),
     ([b'remote: rejected'], [b'Connection refused'] * 3, [1, 2], 2),
@@ -87,10 +76,15 @@ def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, s
     for name, value in dict(GITHUB_SHA=sha, RUNNER_TEMP=str(tmp_path), SIZE_RATCHET_PUSH_KEY='test', SIZE_RATCHET_PUSH_REMOTE=str(remote)).items():
         monkeypatch.setenv(name, value)
     (tmp_path / delivery.STAGED).write_bytes((repo / RECORDS).read_bytes())
-    run, delays = subprocess.run, []
+    run, delays, moved = subprocess.run, [], b'moved' in reads
+    failure = {b'Connection timed out': 'could not reach the remote after 3 attempts: Connection timed out',
+               b'Connection reset': 'could not reach the remote after 1 attempt: Connection reset'}.get(pushes[-1], 'the records push to main was refused')
 
     def attempt(args, **kwargs):
         reply = pushes.pop(0) if 'push' in args else reads.pop(0) if 'ls-remote' in args else None
+        if reply == b'landed':
+            assert run(args, **kwargs).returncode == 0
+            reply = b'Connection reset by peer'
         if reply == b'timeout':
             raise subprocess.TimeoutExpired(args, 300)
         if reply == b'moved':
@@ -102,7 +96,13 @@ def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, s
     monkeypatch.setattr(delivery, 'sleep', delays.append)
     assert (delivery.push(repo, RECORDS, 'main'), pushes, reads, delays) == (status, [], [], pauses)
     out, err = capsys.readouterr()
-    assert ('::notice::main moved past' in out or 'pushed ' in out) if not status else 'refused' in err
+    if status:
+        assert not out and err.startswith(f'size-ratchet: {failure}')
+    elif moved:
+        assert f'::notice::main moved past {sha}' in out
+    else:
+        assert out == f"size-ratchet: pushed {git(remote, 'rev-parse', 'main').strip()} to main\n"
+        assert git(remote, 'rev-parse', 'main^').strip() == sha
 
 
 def test_a_branch_that_moved_passes_and_pushes_nothing(tmp_path):
