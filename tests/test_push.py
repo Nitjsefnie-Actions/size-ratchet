@@ -75,6 +75,8 @@ def test_records_commit_lands_on_the_pushed_sha_and_its_own_run_pushes_nothing(t
     ([b'timeout'] * 2, [b'timeout', None, b'timeout', b'timeout'], [1, 1, 2, 1], 'the records push to main may or may not have landed after 2 attempts: git timed out'),
     ([b'timeout'] * 2, [b'timeout', None, b'timeout', None], [1, 1, 2, 1], 'the records push to main had not landed after 2 attempts: git timed out'),
     ([b'Connection reset'], [b'Permission denied'], [1], 'the records push to main may or may not have landed after 1 attempt: Connection reset'),
+    ([b'@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.\nfatal: Could not read from remote repository.'], [None], [], REFUSED),
+    ([b'Connection reset', b'remote: rejected'], [None, None], [1], REFUSED),
     ([b'remote: rejected'], [b'Connection refused'] * 3, [1, 2], REFUSED),
     ([b' ! [remote rejected] main -> main (backend connection timed out)'], [None], [], REFUSED),
     ([b'Channel closed by policy\nremote: ruleset says connection refused'], [None], [], REFUSED)] + [([fault, None], [None], [1], None) for fault in (
@@ -145,8 +147,7 @@ def test_a_checkout_that_is_not_github_sha_fails_without_pushing(tmp_path, limit
     add_and_commit(repo, 'src/y.py', 'd\n', 'a commit the run was not for')
     done = deliver(repo, remote, sha=sha)
     assert done[MEASURE].returncode == 2
-    assert f'is not github.sha {sha}' in done[MEASURE].stderr
-    assert PUSH not in done
+    assert f'is not github.sha {sha}' in done[MEASURE].stderr and PUSH not in done
     assert git(remote, 'rev-parse', 'main').strip() == sha
 
 
@@ -169,16 +170,14 @@ def test_an_empty_key_stages_nothing(tmp_path):
     for tight, status in (('false', 0), ('true', 1)):
         done = deliver(repo, remote, key='', **{'require-tight': tight})
         assert done[MEASURE].returncode == status, done[MEASURE].stderr
-        assert 'push-key is unset' in done[MEASURE].stdout + done[MEASURE].stderr
-        assert PUSH not in done
+        assert 'push-key is unset' in done[MEASURE].stdout + done[MEASURE].stderr and PUSH not in done
     assert git(remote, 'rev-parse', 'main').strip() == sha
 
 
 def test_a_pull_request_never_pushes(tmp_path):
     repo, base, remote = loose_repo(tmp_path)
     add_and_commit(repo, 'src/x.py', 'a\n' * 510, 'shrink x')
-    context = {'event_name': 'pull_request', 'ref': 'refs/pull/5/merge',
-               'sha': head(repo),
+    context = {'event_name': 'pull_request', 'ref': 'refs/pull/5/merge', 'sha': head(repo),
                'event': {'pull_request': {'base': {'sha': base}},
                          'repository': {'default_branch': 'main'}}}
     done = run_action(repo, {'push-key': 'dummy-key'}, context, {'SIZE_RATCHET_PUSH_REMOTE': str(remote)})
