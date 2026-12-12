@@ -85,7 +85,8 @@ def _remote(root, *args):
     faults = (b'could not resolve host', b'temporary failure in name resolution',
               b'name or service not known', b'connection refused', b'connection reset',
               b'timed out', b'connection timeout', b'network is unreachable',
-              b'no route to host', b'broken pipe', b'connection closed by')
+              b'no route to host', b'broken pipe', b'connection closed by',
+              b'closed by remote host')
     return result, any(fault in line for line in lines
                        if not line.lstrip().startswith((b'remote:', b'!'))
                        for fault in faults)

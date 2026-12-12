@@ -81,7 +81,10 @@ def test_the_records_commit_s_own_run_pushes_nothing(tmp_path):
     ([b'Connection reset'], [b'Permission denied'], [1], 2),
     ([b'remote: rejected'], [b'Connection refused'] * 3, [1, 2], 2),
     ([b' ! [remote rejected] main -> main (backend connection timed out)'], [None], [], 2),
-    ([b'remote: ruleset says connection refused'], [None], [], 2)])
+    ([b'Channel closed by policy\nremote: ruleset says connection refused'], [None], [], 2)] + [([fault, None], [None], [1], 0) for fault in (
+        b'Temporary failure in name resolution', b'Name or service not known', b'Connection timeout',
+        b'connect: Network is unreachable', b'connect: No route to host', b'client_loop: send disconnect: Broken pipe',
+        b'Connection to github.com closed by remote host.')])
 def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, status):
     repo, sha, remote = loose_repo(tmp_path)
     for name, value in dict(GITHUB_SHA=sha, RUNNER_TEMP=str(tmp_path), SIZE_RATCHET_PUSH_KEY='test', SIZE_RATCHET_PUSH_REMOTE=str(remote)).items():
@@ -107,11 +110,8 @@ def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, s
 
 def test_a_branch_that_moved_passes_and_pushes_nothing(tmp_path):
     repo, sha, remote = loose_repo(tmp_path)
-    other = make_repo(tmp_path, {'z': 'z\n'}, name='other')
-    git(other, 'fetch', '-q', str(remote), 'main')
-    git(other, 'reset', '-q', '--hard', 'FETCH_HEAD')
-    newer = add_and_commit(other, 'src/y.py', 'c\n', 'a newer push')
-    git(other, 'push', '-q', str(remote), 'HEAD:main')
+    newer = git(repo, 'commit-tree', f'{sha}^{{tree}}', '-p', sha, '-m', 'a newer push').strip()
+    git(repo, 'push', '-q', str(remote), f'{newer}:main')
     done = deliver(repo, remote, sha=sha)
     assert done[PUSH].returncode == 0, done[PUSH].stderr
     assert f'::notice::main moved past {sha}' in done[PUSH].stdout
