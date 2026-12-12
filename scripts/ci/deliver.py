@@ -94,13 +94,14 @@ def _remote(root, *args):
 
 def _publish(root, git, remote, branch, sha, commit):
     target = f'refs/heads/{branch}'
+    success = f'size-ratchet: pushed {commit} to {branch}'
     pauses = (1, 2, None)
-    for pause in pauses:
+    for attempts, pause in enumerate(pauses, 1):
         pushed, retry = _remote(root, *git, 'push', remote, f'{commit}:{target}')
         if pushed.returncode == 0:
-            print(f'size-ratchet: pushed {commit} to {branch}')
+            print(success)
             return 0
-        refusal = pushed.stderr.decode(errors='replace').strip()
+        detail = pushed.stderr.decode(errors='replace').strip()
         # The push may have landed before we lost the connection. Read a
         # fresh tip after the pause, and never replay a push on a failed read.
         if retry and pause:
@@ -111,18 +112,26 @@ def _publish(root, git, remote, branch, sha, commit):
                 break
             sleep(delay)
         if listed.returncode != 0:
-            refusal += ('; reading the branch afterwards failed too: '
-                        + listed.stderr.decode(errors='replace').strip())
+            detail += ('; reading the branch afterwards failed too: '
+                       + listed.stderr.decode(errors='replace').strip())
             break
-        if listed.stdout.split()[:1] != [sha.encode()]:
+        tip = listed.stdout.split()[:1]
+        if tip == [commit.encode()]:
+            print(success)
+            return 0
+        if tip != [sha.encode()]:
             print(f'::notice::{branch} moved past {sha} before the '
                   'records push landed; the newer push run measures again')
             return 0
         if not retry:
             break
-    print(f'size-ratchet: the records push to {branch} was '
-          f'refused, and the remote does not show it moved past {sha}: '
-          f'{refusal}', file=sys.stderr)
+    if retry:
+        unit = 'attempt' if attempts == 1 else 'attempts'
+        reason = f'could not reach the remote after {attempts} {unit}'
+    else:
+        reason = (f'the records push to {branch} was refused, '
+                  f'and the remote does not show it moved past {sha}')
+    print(f'size-ratchet: {reason}: {detail}', file=sys.stderr)
     return 2
 
 
