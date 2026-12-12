@@ -3,11 +3,15 @@ against a disposable bare remote."""
 from __future__ import annotations
 
 import os
-import stat
+import subprocess
+import time
 from pathlib import Path
+
+import pytest
 
 from tests._block_harness import MEASURE, PUSH, run_action
 from tests.helpers import add_and_commit, git, head, make_repo, put_records
+from scripts.ci import deliver as delivery
 
 RECORDS = '.github/size-baseline.json'
 BOT = 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
@@ -16,34 +20,30 @@ BOT = 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.co
 def push_context(repo, branch='main', sha=None):
     # The block's own run: its workflow is the block's name.
     return {'workflow': 'size baseline', 'event_name': 'push',
-            'ref': f'refs/heads/{branch}',
-            'ref_type': 'branch', 'ref_name': branch,
-            'sha': sha or head(repo),
+            'ref': f'refs/heads/{branch}', 'ref_type': 'branch', 'ref_name': branch, 'sha': sha or head(repo),
             'event': {'repository': {'default_branch': branch}}}
 
 
-def loose_repo(tmp_path):
-    """A main whose one record is loose by 30 lines, and its bare remote."""
+def loose_repo(tmp_path, limit=550):
     repo = make_repo(tmp_path, {'src/x.py': 'a\n' * 520, 'src/y.py': 'b\n'})
-    sha = put_records(repo, {'src/x.py': 550})
+    sha = head(repo) if limit is None else put_records(repo, {'src/x.py': limit})
     remote = tmp_path / 'remote.git'
     git(tmp_path, 'clone', '-q', '--bare', str(repo), str(remote))
     return repo, sha, remote
 
 
 def deliver(repo, remote, key='dummy-key', sha=None, **inputs):
-    return run_action(repo, {'push-key': key, **inputs},
-                      push_context(repo, sha=sha),
-                      {'SIZE_RATCHET_PUSH_REMOTE': str(remote)})
+    return run_action(repo, {'push-key': key, **inputs}, push_context(repo, sha=sha), {'SIZE_RATCHET_PUSH_REMOTE': str(remote)})
 
 
-def test_a_loose_record_is_committed_on_top_of_the_pushed_sha(tmp_path):
+@pytest.mark.parametrize('inputs', [{}, {'records': './' + RECORDS}])
+def test_a_loose_record_is_committed_on_top_of_the_pushed_sha(tmp_path, inputs):
     repo, sha, remote = loose_repo(tmp_path)
     # No hook of the checkout runs beside the key.
     hook = repo / '.git' / 'hooks' / 'pre-push'
     hook.write_text('#!/bin/sh\nexit 1\n')
     hook.chmod(0o755)
-    done = deliver(repo, remote)
+    done = deliver(repo, remote, **inputs)
     assert done[MEASURE].returncode == 0, done[MEASURE].stderr
     assert '~ src/x.py: required 520, recorded 550' in done[MEASURE].stdout
     assert done[PUSH].returncode == 0, done[PUSH].stderr
@@ -73,6 +73,40 @@ def test_the_records_commit_s_own_run_pushes_nothing(tmp_path):
     assert git(remote, 'rev-parse', 'main').strip() == landed
 
 
+@pytest.mark.parametrize('pushes,reads,pauses,status', [
+    ([b'Could not resolve hostname', b'Connection reset by peer', None], [None, None], [1, 2], 0),
+    ([b'Connection refused'], [b'Connection timed out', b'Connection reset', b'moved'], [1, 1, 2], 0),
+    ([b'Connection timed out'] * 3, [None] * 3, [1, 2], 2),
+    ([b'timeout', None], [b'timeout', None], [1, 1], 0),
+    ([b'Connection reset'], [b'Permission denied'], [1], 2),
+    ([b'remote: rejected'], [b'Connection refused'] * 3, [1, 2], 2),
+    ([b'remote: ruleset says connection refused'], [None], [], 2)])
+def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, status):
+    repo, sha, remote = loose_repo(tmp_path)
+    for name, value in dict(GITHUB_SHA=sha, RUNNER_TEMP=str(tmp_path), SIZE_RATCHET_PUSH_KEY='test', SIZE_RATCHET_PUSH_REMOTE=str(remote)).items():
+        monkeypatch.setenv(name, value)
+    (tmp_path / delivery.STAGED).write_bytes((repo / RECORDS).read_bytes())
+    run, delays = subprocess.run, []
+
+    def attempt(args, **kwargs):
+        if 'push' in args or 'ls-remote' in args:
+            reply = (pushes if 'push' in args else reads).pop(0)
+            if reply == b'timeout':
+                raise subprocess.TimeoutExpired(args, 300)
+            if reply == b'moved':
+                return subprocess.CompletedProcess(args, 0, b'new-tip refs/heads/main', b'')
+            if reply:
+                return subprocess.CompletedProcess(args, 128, b'', reply)
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, 'run', attempt)
+    monkeypatch.setattr(time, 'sleep', delays.append)
+    assert delivery.push(repo, RECORDS, 'main') == status
+    assert not pushes and not reads and delays == pauses
+    out, err = capsys.readouterr()
+    assert ('::notice::main moved past' in out or 'pushed ' in out) if not status else 'refused' in err
+
+
 def test_a_branch_that_moved_passes_and_pushes_nothing(tmp_path):
     repo, sha, remote = loose_repo(tmp_path)
     other = make_repo(tmp_path, {'z': 'z\n'}, name='other')
@@ -93,47 +127,20 @@ def test_a_refusal_while_the_branch_stands_still_fails_naming_it(tmp_path):
     hook.chmod(0o755)
     done = deliver(repo, remote)
     assert done[PUSH].returncode == 2
-    assert f'refused, and the remote does not show it moved past {sha}' \
-        in done[PUSH].stderr
+    assert f'refused, and the remote does not show it moved past {sha}' in done[PUSH].stderr
     assert 'ruleset says no' in done[PUSH].stderr
     assert git(remote, 'rev-parse', 'main').strip() == sha
 
 
-def test_a_checkout_that_is_not_github_sha_fails_without_pushing(tmp_path):
-    repo, sha, remote = loose_repo(tmp_path)
+@pytest.mark.parametrize('limit', [550, 520, None], ids=['loose', 'tight', 'absent'])
+def test_a_checkout_that_is_not_github_sha_fails_without_pushing(tmp_path, limit):
+    repo, sha, remote = loose_repo(tmp_path, limit)
     add_and_commit(repo, 'src/y.py', 'd\n', 'a commit the run was not for')
     done = deliver(repo, remote, sha=sha)
     assert done[MEASURE].returncode == 2
     assert f'is not github.sha {sha}' in done[MEASURE].stderr
     assert PUSH not in done
     assert git(remote, 'rev-parse', 'main').strip() == sha
-
-
-def test_a_tight_checkout_that_is_not_github_sha_fails_too(tmp_path):
-    repo = make_repo(tmp_path, {'src/x.py': 'a\n' * 520})
-    sha = put_records(repo, {'src/x.py': 520})
-    add_and_commit(repo, 'src/y.py', 'd\n', 'a commit the run was not for')
-    done = deliver(repo, tmp_path / 'absent.git', sha=sha)
-    assert done[MEASURE].returncode == 2
-    assert f'is not github.sha {sha}' in done[MEASURE].stderr
-
-
-def test_a_records_less_checkout_that_is_not_github_sha_fails_too(tmp_path):
-    repo = make_repo(tmp_path, {'src/x.py': 'a\n' * 520})
-    sha = head(repo)
-    add_and_commit(repo, 'src/y.py', 'd\n', 'a commit the run was not for')
-    done = deliver(repo, tmp_path / 'absent.git', sha=sha)
-    assert done[MEASURE].returncode == 2
-    assert f'is not github.sha {sha}' in done[MEASURE].stderr
-    assert PUSH not in done
-
-
-def test_a_dotted_records_path_still_pushes(tmp_path):
-    repo, sha, remote = loose_repo(tmp_path)
-    done = deliver(repo, remote, records='./' + RECORDS)
-    assert done[PUSH].returncode == 0, done[PUSH].stderr
-    tip = git(remote, 'rev-parse', 'main').strip()
-    assert git(remote, 'diff', '--name-only', sha, tip) == RECORDS + '\n'
 
 
 def test_growth_on_the_default_branch_is_kept_not_failed(tmp_path):
@@ -156,8 +163,7 @@ def test_an_empty_key_stages_nothing(tmp_path):
     for tight, status in (('false', 0), ('true', 1)):
         done = deliver(repo, remote, key='', **{'require-tight': tight})
         assert done[MEASURE].returncode == status, done[MEASURE].stderr
-        assert 'push-key is unset' in done[MEASURE].stdout + \
-            done[MEASURE].stderr
+        assert 'push-key is unset' in done[MEASURE].stdout + done[MEASURE].stderr
         assert PUSH not in done
     assert git(remote, 'rev-parse', 'main').strip() == sha
 
@@ -169,8 +175,7 @@ def test_a_pull_request_never_pushes(tmp_path):
                'sha': head(repo),
                'event': {'pull_request': {'base': {'sha': base}},
                          'repository': {'default_branch': 'main'}}}
-    done = run_action(repo, {'push-key': 'dummy-key'}, context,
-                      {'SIZE_RATCHET_PUSH_REMOTE': str(remote)})
+    done = run_action(repo, {'push-key': 'dummy-key'}, context, {'SIZE_RATCHET_PUSH_REMOTE': str(remote)})
     assert done[MEASURE].returncode == 0, done[MEASURE].stderr
     assert PUSH not in done
     assert git(remote, 'rev-parse', 'main').strip() == base
@@ -184,18 +189,15 @@ def test_the_key_is_a_0600_file_for_pinned_ssh_and_gone_after(tmp_path):
     log = tmp_path / 'ssh.log'
     fake = bin_dir / 'ssh'
     fake.write_text(
-        '#!/bin/sh\n'
-        f'log={log}\n'
+        f'#!/bin/sh\nlog={log}\n'
         'printf "%s\\n" "$@" "env-key=${SIZE_RATCHET_PUSH_KEY:-}" >> "$log"\n'
         'while [ $# -gt 0 ]; do\n'
         '  case "$1" in\n'
         '    -i) ls -ld "$2" | cut -c1-10 >> "$log"; cat "$2" >> "$log";;\n'
         '    UserKnownHostsFile=*) cat "${1#UserKnownHostsFile=}" >> "$log";;\n'
         '  esac\n'
-        '  shift\n'
-        'done\n'
-        'exit 255\n')
-    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        '  shift\ndone\nexit 255\n')
+    fake.chmod(0o755)
     done = run_action(
         repo, {'push-key': 'SECRET-KEY-TEXT'}, push_context(repo),
         {'SIZE_RATCHET_PUSH_REMOTE': 'git@github.com:example/consumer.git',
@@ -205,8 +207,7 @@ def test_the_key_is_a_0600_file_for_pinned_ssh_and_gone_after(tmp_path):
     seen = log.read_text()
     assert '-rw-------\nSECRET-KEY-TEXT\n' in seen
     lines = seen.splitlines()
-    for option in ('IdentitiesOnly=yes', 'StrictHostKeyChecking=yes',
-                   'GlobalKnownHostsFile=/dev/null'):
+    for option in ('IdentitiesOnly=yes', 'StrictHostKeyChecking=yes', 'GlobalKnownHostsFile=/dev/null'):
         assert option in lines
     assert ['-F', '/dev/null'] in [lines[i:i + 2] for i in range(len(lines))]
     assert 'env-key=' in lines and 'SECRET-KEY-TEXT' not in seen.replace(
@@ -220,5 +221,4 @@ def test_the_key_is_a_0600_file_for_pinned_ssh_and_gone_after(tmp_path):
     temp = Path(repo.parent / f'{repo.name}-runner-temp')
     assert sorted(item.name for item in temp.iterdir()) == \
         sorted(['size-ratchet-records', 'output-4', 'output-5'])
-    assert 'SECRET-KEY-TEXT' not in done[MEASURE].stdout + \
-        done[PUSH].stdout + done[PUSH].stderr
+    assert 'SECRET-KEY-TEXT' not in done[MEASURE].stdout + done[PUSH].stdout + done[PUSH].stderr
