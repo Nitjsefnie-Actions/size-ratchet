@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import records
@@ -71,6 +72,59 @@ def stage(root, records_path, maps):
         out.write('push=true\n')
 
 
+def _remote(root, *args):
+    """Return the git result and whether a transport failure warrants a retry."""
+    try:
+        result = _git(root, *args)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 124, b'', b'git timed out'), True
+    if result.returncode == 0:
+        return result, False
+    # A hook's rejection text may itself mention a network error.
+    lines = result.stderr.lower().splitlines()
+    faults = (b'could not resolve host', b'temporary failure in name resolution',
+              b'name or service not known', b'connection refused', b'connection reset',
+              b'timed out', b'connection timeout', b'network is unreachable',
+              b'no route to host', b'broken pipe')
+    return result, any(fault in line for line in lines
+                       if not line.lstrip().startswith((b'remote:', b'!'))
+                       for fault in faults)
+
+
+def _publish(root, git, remote, branch, sha, commit):
+    target = f'refs/heads/{branch}'
+    pauses = (1, 2, None)
+    for pause in pauses:
+        pushed, retry = _remote(root, *git, 'push', remote, f'{commit}:{target}')
+        if pushed.returncode == 0:
+            print(f'size-ratchet: pushed {commit} to {branch}')
+            return 0
+        refusal = pushed.stderr.decode(errors='replace').strip()
+        # The push may have landed before we lost the connection. Read a
+        # fresh tip after the pause, and never replay a push on a failed read.
+        if retry and pause:
+            time.sleep(pause)
+        for delay in pauses:
+            listed, retry_read = _remote(root, *git, 'ls-remote', '--exit-code', remote, target)
+            if not retry_read or not delay:
+                break
+            time.sleep(delay)
+        if listed.returncode != 0:
+            refusal += ('; reading the branch afterwards failed too: '
+                        + listed.stderr.decode(errors='replace').strip())
+            break
+        if listed.stdout.split()[:1] != [sha.encode()]:
+            print(f'::notice::{branch} moved past {sha} before the '
+                  'records push landed; the newer push run measures again')
+            return 0
+        if not retry:
+            break
+    print(f'size-ratchet: the records push to {branch} was '
+          f'refused, and the remote does not show it moved past {sha}: '
+          f'{refusal}', file=sys.stderr)
+    return 2
+
+
 def push(root, records_path, default_branch):
     """Commit the staged records on github.sha and push it. 0 or 2."""
     sha = _required('GITHUB_SHA')
@@ -108,23 +162,4 @@ def push(root, records_path, default_branch):
         tree = _out(_git(root, 'write-tree', env=env), 'git write-tree')
         commit = _out(_git(root, 'commit-tree', tree, '-p', sha, '-m', MESSAGE,
                            env=env), 'git commit-tree')
-        target = f'refs/heads/{default_branch}'
-        pushed = _git(root, *git, 'push', remote, f'{commit}:{target}')
-        if pushed.returncode == 0:
-            print(f'size-ratchet: pushed {commit} to {default_branch}')
-            return 0
-        refusal = pushed.stderr.decode(errors='replace').strip()
-        # A fresh read of the remote tip; a stale FETCH_HEAD cannot answer.
-        listed = _git(root, *git, 'ls-remote', '--exit-code', remote, target)
-        if listed.returncode == 0 and listed.stdout.split()[:1] != [sha.encode()]:
-            print(f'::notice::{default_branch} moved past {sha} before the '
-                  'records push landed; the newer push run measures again')
-            return 0
-        if listed.returncode != 0:
-            refusal += ('; reading the branch afterwards failed too: '
-                        + listed.stderr.decode(errors='replace').strip())
-        print(f'size-ratchet: the records push to {default_branch} was '
-              f'refused, and the remote does not show it moved past {sha}: '
-              f'{refusal}',
-              file=sys.stderr)
-        return 2
+        return _publish(root, git, remote, default_branch, sha, commit)

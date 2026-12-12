@@ -154,6 +154,10 @@ refused and a fresh read of the remote shows the branch moved past `github.sha`,
 run pushes nothing and passes with a notice — the newer push's run
 measures again; the action never merges or rebases a records file. A
 refusal while the branch stands still fails the run and names it.
+On a network failure, the action retries the push or branch read up to
+twice, waiting one second and then two. Before each new push it checks
+that the branch still points to `github.sha`. If the branch cannot be
+read after retries, the run fails without another push.
 
 `push-key` is an SSH write deploy key, the secret
 `MASTER_PUSH_DEPLOY_KEY` of a `<default branch>-push` environment whose
