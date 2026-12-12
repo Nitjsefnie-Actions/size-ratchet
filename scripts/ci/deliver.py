@@ -9,8 +9,8 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
+from time import sleep
 
 import records
 
@@ -85,7 +85,7 @@ def _remote(root, *args):
     faults = (b'could not resolve host', b'temporary failure in name resolution',
               b'name or service not known', b'connection refused', b'connection reset',
               b'timed out', b'connection timeout', b'network is unreachable',
-              b'no route to host', b'broken pipe')
+              b'no route to host', b'broken pipe', b'connection closed by')
     return result, any(fault in line for line in lines
                        if not line.lstrip().startswith((b'remote:', b'!'))
                        for fault in faults)
@@ -103,12 +103,12 @@ def _publish(root, git, remote, branch, sha, commit):
         # The push may have landed before we lost the connection. Read a
         # fresh tip after the pause, and never replay a push on a failed read.
         if retry and pause:
-            time.sleep(pause)
+            sleep(pause)
         for delay in pauses:
             listed, retry_read = _remote(root, *git, 'ls-remote', '--exit-code', remote, target)
             if not retry_read or not delay:
                 break
-            time.sleep(delay)
+            sleep(delay)
         if listed.returncode != 0:
             refusal += ('; reading the branch afterwards failed too: '
                         + listed.stderr.decode(errors='replace').strip())

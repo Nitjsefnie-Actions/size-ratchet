@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -76,10 +75,12 @@ def test_the_records_commit_s_own_run_pushes_nothing(tmp_path):
 @pytest.mark.parametrize('pushes,reads,pauses,status', [
     ([b'Could not resolve hostname', b'Connection reset by peer', None], [None, None], [1, 2], 0),
     ([b'Connection refused'], [b'Connection timed out', b'Connection reset', b'moved'], [1, 1, 2], 0),
+    ([b'Connection closed by host port 22', None], [b'kex_exchange_identification: Connection closed by remote host', None], [1, 1], 0),
     ([b'Connection timed out'] * 3, [None] * 3, [1, 2], 2),
     ([b'timeout', None], [b'timeout', None], [1, 1], 0),
     ([b'Connection reset'], [b'Permission denied'], [1], 2),
     ([b'remote: rejected'], [b'Connection refused'] * 3, [1, 2], 2),
+    ([b' ! [remote rejected] main -> main (backend connection timed out)'], [None], [], 2),
     ([b'remote: ruleset says connection refused'], [None], [], 2)])
 def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, status):
     repo, sha, remote = loose_repo(tmp_path)
@@ -89,20 +90,17 @@ def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, s
     run, delays = subprocess.run, []
 
     def attempt(args, **kwargs):
-        if 'push' in args or 'ls-remote' in args:
-            reply = (pushes if 'push' in args else reads).pop(0)
-            if reply == b'timeout':
-                raise subprocess.TimeoutExpired(args, 300)
-            if reply == b'moved':
-                return subprocess.CompletedProcess(args, 0, b'new-tip refs/heads/main', b'')
-            if reply:
-                return subprocess.CompletedProcess(args, 128, b'', reply)
+        reply = pushes.pop(0) if 'push' in args else reads.pop(0) if 'ls-remote' in args else None
+        if reply == b'timeout':
+            raise subprocess.TimeoutExpired(args, 300)
+        if reply == b'moved':
+            return subprocess.CompletedProcess(args, 0, b'new-tip refs/heads/main', b'')
+        if reply:
+            return subprocess.CompletedProcess(args, 128, b'', reply)
         return run(args, **kwargs)
-
     monkeypatch.setattr(subprocess, 'run', attempt)
-    monkeypatch.setattr(time, 'sleep', delays.append)
-    assert delivery.push(repo, RECORDS, 'main') == status
-    assert not pushes and not reads and delays == pauses
+    monkeypatch.setattr(delivery, 'sleep', delays.append)
+    assert (delivery.push(repo, RECORDS, 'main'), pushes, reads, delays) == (status, [], [], pauses)
     out, err = capsys.readouterr()
     assert ('::notice::main moved past' in out or 'pushed ' in out) if not status else 'refused' in err
 
@@ -120,16 +118,18 @@ def test_a_branch_that_moved_passes_and_pushes_nothing(tmp_path):
     assert git(remote, 'rev-parse', 'main').strip() == newer
 
 
-def test_a_refusal_while_the_branch_stands_still_fails_naming_it(tmp_path):
+@pytest.mark.parametrize('missing', [False, True])
+def test_a_refusal_without_a_newer_branch_tip_fails_naming_it(tmp_path, missing):
     repo, sha, remote = loose_repo(tmp_path)
+    if missing:
+        git(remote, 'update-ref', '-d', 'refs/heads/main')
     hook = remote / 'hooks' / 'pre-receive'
     hook.write_text('#!/bin/sh\necho "ruleset says no" >&2\nexit 1\n')
     hook.chmod(0o755)
-    done = deliver(repo, remote)
-    assert done[PUSH].returncode == 2
-    assert f'refused, and the remote does not show it moved past {sha}' in done[PUSH].stderr
-    assert 'ruleset says no' in done[PUSH].stderr
-    assert git(remote, 'rev-parse', 'main').strip() == sha
+    step = deliver(repo, remote)[PUSH]
+    assert step.returncode == 2 and '::notice::' not in step.stdout
+    assert f'refused, and the remote does not show it moved past {sha}' in step.stderr and 'ruleset says no' in step.stderr
+    assert git(remote, 'for-each-ref', '--format=%(objectname)', 'refs/heads/main').strip() == ('' if missing else sha)
 
 
 @pytest.mark.parametrize('limit', [550, 520, None], ids=['loose', 'tight', 'absent'])
