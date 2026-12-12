@@ -99,6 +99,7 @@ def _publish(root, git, remote, branch, sha, commit):
     target = f'refs/heads/{branch}'
     success = f'size-ratchet: pushed {commit} to {branch}'
     pauses = (1, 2, None)
+    connected = False
     deadline = monotonic() + NETWORK_LIMIT
 
     def fits(calls):
@@ -111,6 +112,8 @@ def _publish(root, git, remote, branch, sha, commit):
             print(success)
             return 0
         detail = pushed.stderr.decode(errors='replace').strip()
+        # ssh names itself only where it never connected.
+        connected |= b'\nssh: ' not in b'\n' + pushed.stderr
         # The push may have landed before we lost the connection. Read a
         # fresh tip after the pause, and never replay a push on a failed read.
         if retry and pause:
@@ -136,8 +139,14 @@ def _publish(root, git, remote, branch, sha, commit):
         if not retry or not fits(2):
             break
     if retry:
+        if listed.returncode == 0:
+            reason = f'the records push to {branch} had not landed'
+        elif connected:
+            reason = f'the records push to {branch} may or may not have landed'
+        else:
+            reason = 'could not reach the remote'
         unit = 'attempt' if attempts == 1 else 'attempts'
-        reason = f'could not reach the remote after {attempts} {unit}'
+        reason += f' after {attempts} {unit}'
     else:
         reason = (f'the records push to {branch} was refused, '
                   f'and the remote does not show it moved past {sha}')

@@ -14,6 +14,8 @@ from scripts.ci import deliver as delivery
 
 RECORDS = '.github/size-baseline.json'
 BOT = 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
+REFUSED = 'the records push to main was refused'
+UNREACHED = b'ssh: connect to host github.com port 22: Connection timed out'
 
 
 def push_context(repo, branch='main', sha=None):
@@ -60,31 +62,31 @@ def test_records_commit_lands_on_the_pushed_sha_and_its_own_run_pushes_nothing(t
     assert git(remote, 'rev-parse', 'main').strip() == tip
 
 
-@pytest.mark.parametrize('pushes,reads,pauses,status', [
-    ([b'landed'], [None], [1], 0),
-    ([b'Could not resolve hostname', b'Connection reset by peer', None], [None, None], [1, 2], 0),
-    ([b'Connection refused'], [b'Connection timed out', b'Connection reset', b'moved'], [1, 1, 2], 0),
-    ([b'Connection closed by host port 22', None], [b'kex_exchange_identification: Connection closed by remote host', None], [1, 1], 0),
-    ([b'Connection reset', b'Connection refused', b'Connection timed out'], [None] * 3, [1, 2], 2),
-    ([b'timeout', None], [b'timeout', None], [1, 1], 0),
-    ([b'timeout'] * 2, [b'timeout', None, b'timeout', b'timeout'], [1, 1, 2, 1], 2),
-    ([b'timeout'] * 2, [b'timeout', None, b'timeout', None], [1, 1, 2, 1], 2),
-    ([b'Connection reset'], [b'Permission denied'], [1], 2),
-    ([b'remote: rejected'], [b'Connection refused'] * 3, [1, 2], 2),
-    ([b' ! [remote rejected] main -> main (backend connection timed out)'], [None], [], 2),
-    ([b'Channel closed by policy\nremote: ruleset says connection refused'], [None], [], 2)] + [([fault, None], [None], [1], 0) for fault in (
+@pytest.mark.parametrize('pushes,reads,pauses,failure', [
+    ([b'landed'], [None], [1], None),
+    ([b'landed'], [UNREACHED] * 3, [1, 1, 2], 'the records push to main may or may not have landed after 1 attempt: Connection reset by peer'),
+    ([b'Connection reset', UNREACHED], [None] + [UNREACHED] * 3, [1, 2, 1, 2], 'the records push to main may or may not have landed after 2 attempts: ssh: connect'),
+    ([UNREACHED], [UNREACHED] * 3, [1, 1, 2], 'could not reach the remote after 1 attempt: ssh: connect'),
+    ([b'Could not resolve hostname', b'Connection reset by peer', None], [None, None], [1, 2], None),
+    ([b'Connection refused'], [b'Connection timed out', b'Connection reset', b'moved'], [1, 1, 2], None),
+    ([b'Connection closed by host port 22', None], [b'kex_exchange_identification: Connection closed by remote host', None], [1, 1], None),
+    ([b'Connection reset', b'Connection refused', UNREACHED], [None] * 3, [1, 2], 'the records push to main had not landed after 3 attempts: ssh: connect'),
+    ([b'timeout', None], [b'timeout', None], [1, 1], None),
+    ([b'timeout'] * 2, [b'timeout', None, b'timeout', b'timeout'], [1, 1, 2, 1], 'the records push to main may or may not have landed after 2 attempts: git timed out'),
+    ([b'timeout'] * 2, [b'timeout', None, b'timeout', None], [1, 1, 2, 1], 'the records push to main had not landed after 2 attempts: git timed out'),
+    ([b'Connection reset'], [b'Permission denied'], [1], 'the records push to main may or may not have landed after 1 attempt: Connection reset'),
+    ([b'remote: rejected'], [b'Connection refused'] * 3, [1, 2], REFUSED),
+    ([b' ! [remote rejected] main -> main (backend connection timed out)'], [None], [], REFUSED),
+    ([b'Channel closed by policy\nremote: ruleset says connection refused'], [None], [], REFUSED)] + [([fault, None], [None], [1], None) for fault in (
         b'Temporary failure in name resolution', b'Name or service not known', b'Connection timeout',
         b'connect: Network is unreachable', b'connect: No route to host', b'client_loop: send disconnect: Broken pipe',
         b'Connection to github.com closed by remote host.', b'Timeout, server github.com not responding.')])
-def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, status):
+def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, failure):
     repo, sha, remote = loose_repo(tmp_path)
     for name, value in dict(GITHUB_SHA=sha, RUNNER_TEMP=str(tmp_path), SIZE_RATCHET_PUSH_KEY='test', SIZE_RATCHET_PUSH_REMOTE=str(remote)).items():
         monkeypatch.setenv(name, value)
     (tmp_path / delivery.STAGED).write_bytes((repo / RECORDS).read_bytes())
     run, delays, stalls, moved = subprocess.run, [], [], b'moved' in reads
-    failure = {b'timeout': 'could not reach the remote after 2 attempts: git timed out',
-               b'Connection timed out': 'could not reach the remote after 3 attempts: Connection timed out',
-               b'Connection reset': 'could not reach the remote after 1 attempt: Connection reset'}.get(pushes[-1], 'the records push to main was refused')
 
     def attempt(args, **kwargs):
         reply = pushes.pop(0) if 'push' in args else reads.pop(0) if 'ls-remote' in args else None
@@ -102,9 +104,9 @@ def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, s
     monkeypatch.setattr(subprocess, 'run', attempt)
     monkeypatch.setattr(delivery, 'sleep', delays.append)
     monkeypatch.setattr(delivery, 'monotonic', lambda: sum(delays + stalls))
-    assert (delivery.push(repo, RECORDS, 'main'), pushes, reads, delays) == (status, [], [], pauses) and sum(delays + stalls) <= 240
+    assert (delivery.push(repo, RECORDS, 'main'), pushes, reads, delays) == (2 if failure else 0, [], [], pauses) and sum(delays + stalls) <= 240
     out, err = capsys.readouterr()
-    if status:
+    if failure:
         assert not out and err.startswith(f'size-ratchet: {failure}')
     elif moved:
         assert f'::notice::main moved past {sha}' in out
@@ -181,8 +183,7 @@ def test_a_pull_request_never_pushes(tmp_path):
                          'repository': {'default_branch': 'main'}}}
     done = run_action(repo, {'push-key': 'dummy-key'}, context, {'SIZE_RATCHET_PUSH_REMOTE': str(remote)})
     assert done[MEASURE].returncode == 0, done[MEASURE].stderr
-    assert PUSH not in done
-    assert git(remote, 'rev-parse', 'main').strip() == base
+    assert PUSH not in done and git(remote, 'rev-parse', 'main').strip() == base
 
 
 def test_the_key_is_a_0600_file_for_pinned_ssh_and_gone_after(tmp_path):
