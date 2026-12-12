@@ -161,7 +161,7 @@ On a network failure, the action retries the push or branch read up to
 twice, waiting one second and then two. It pushes again only if the tip
 is still `github.sha`. If the branch cannot be read, the run fails without
 another push. After a network failure the message gives the number of push
-attempts and the last error, and says whether the remote was never reached,
+attempts and the last error, and says whether no push reached the remote,
 the push had not landed, or its outcome is unknown. Each push or branch
 read is stopped after 45 seconds, and no retry starts that could run past
 four minutes in all, which leaves the block's 10-minute job about six for
