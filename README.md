@@ -161,7 +161,9 @@ On a network failure, the action retries the push or branch read up to
 twice, waiting one second and then two. It pushes again only if the tip
 is still `github.sha`. If the branch cannot be read, the run fails without
 another push. A failed connection reports the number of push attempts
-and the last error.
+and the last error. Each push or branch read is stopped after 45 seconds,
+and no retry starts that could run past four minutes in all, so the step
+reports its own outcome within the block's 10-minute job timeout.
 
 `push-key` is an SSH write deploy key, the secret
 `MASTER_PUSH_DEPLOY_KEY` of a `<default branch>-push` environment whose

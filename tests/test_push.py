@@ -67,20 +67,23 @@ def test_records_commit_lands_on_the_pushed_sha_and_its_own_run_pushes_nothing(t
     ([b'Connection closed by host port 22', None], [b'kex_exchange_identification: Connection closed by remote host', None], [1, 1], 0),
     ([b'Connection reset', b'Connection refused', b'Connection timed out'], [None] * 3, [1, 2], 2),
     ([b'timeout', None], [b'timeout', None], [1, 1], 0),
+    ([b'timeout'] * 2, [b'timeout', None, b'timeout', b'timeout'], [1, 1, 2, 1], 2),
+    ([b'timeout'] * 2, [b'timeout', None, b'timeout', None], [1, 1, 2, 1], 2),
     ([b'Connection reset'], [b'Permission denied'], [1], 2),
     ([b'remote: rejected'], [b'Connection refused'] * 3, [1, 2], 2),
     ([b' ! [remote rejected] main -> main (backend connection timed out)'], [None], [], 2),
     ([b'Channel closed by policy\nremote: ruleset says connection refused'], [None], [], 2)] + [([fault, None], [None], [1], 0) for fault in (
         b'Temporary failure in name resolution', b'Name or service not known', b'Connection timeout',
         b'connect: Network is unreachable', b'connect: No route to host', b'client_loop: send disconnect: Broken pipe',
-        b'Connection to github.com closed by remote host.')])
+        b'Connection to github.com closed by remote host.', b'Timeout, server github.com not responding.')])
 def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, status):
     repo, sha, remote = loose_repo(tmp_path)
     for name, value in dict(GITHUB_SHA=sha, RUNNER_TEMP=str(tmp_path), SIZE_RATCHET_PUSH_KEY='test', SIZE_RATCHET_PUSH_REMOTE=str(remote)).items():
         monkeypatch.setenv(name, value)
     (tmp_path / delivery.STAGED).write_bytes((repo / RECORDS).read_bytes())
-    run, delays, moved = subprocess.run, [], b'moved' in reads
-    failure = {b'Connection timed out': 'could not reach the remote after 3 attempts: Connection timed out',
+    run, delays, stalls, moved = subprocess.run, [], [], b'moved' in reads
+    failure = {b'timeout': 'could not reach the remote after 2 attempts: git timed out',
+               b'Connection timed out': 'could not reach the remote after 3 attempts: Connection timed out',
                b'Connection reset': 'could not reach the remote after 1 attempt: Connection reset'}.get(pushes[-1], 'the records push to main was refused')
 
     def attempt(args, **kwargs):
@@ -89,7 +92,8 @@ def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, s
             assert run(args, **kwargs).returncode == 0
             reply = b'Connection reset by peer'
         if reply == b'timeout':
-            raise subprocess.TimeoutExpired(args, 300)
+            stalls.append(kwargs['timeout'])
+            raise subprocess.TimeoutExpired(args, kwargs['timeout'])
         if reply == b'moved':
             return subprocess.CompletedProcess(args, 0, b'new-tip refs/heads/main', b'')
         if reply:
@@ -97,7 +101,8 @@ def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, s
         return run(args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', attempt)
     monkeypatch.setattr(delivery, 'sleep', delays.append)
-    assert (delivery.push(repo, RECORDS, 'main'), pushes, reads, delays) == (status, [], [], pauses)
+    monkeypatch.setattr(delivery, 'monotonic', lambda: sum(delays + stalls))
+    assert (delivery.push(repo, RECORDS, 'main'), pushes, reads, delays) == (status, [], [], pauses) and sum(delays + stalls) <= 240
     out, err = capsys.readouterr()
     if status:
         assert not out and err.startswith(f'size-ratchet: {failure}')
@@ -154,8 +159,7 @@ def test_growth_on_the_default_branch_is_kept_not_failed(tmp_path):
     assert done[PUSH].returncode == 0, done[PUSH].stderr
     tip = git(remote, 'rev-parse', 'main').strip()
     assert git(remote, 'rev-parse', f'{tip}^').strip() == sha
-    assert '"src/x.py": 520,\n    "src/z.py": 590\n' in \
-        git(remote, 'show', f'{tip}:{RECORDS}')
+    assert '"src/x.py": 520,\n    "src/z.py": 590\n' in git(remote, 'show', f'{tip}:{RECORDS}')
 
 
 def test_an_empty_key_stages_nothing(tmp_path):
@@ -184,9 +188,8 @@ def test_a_pull_request_never_pushes(tmp_path):
 def test_the_key_is_a_0600_file_for_pinned_ssh_and_gone_after(tmp_path):
     # A stand-in ssh records what git hands it and refuses the connection.
     repo, _, _ = loose_repo(tmp_path)
-    bin_dir = tmp_path / 'bin'
+    log, bin_dir = tmp_path / 'ssh.log', tmp_path / 'bin'
     bin_dir.mkdir()
-    log = tmp_path / 'ssh.log'
     fake = bin_dir / 'ssh'
     fake.write_text(
         f'#!/bin/sh\nlog={log}\n'
@@ -202,23 +205,20 @@ def test_the_key_is_a_0600_file_for_pinned_ssh_and_gone_after(tmp_path):
         repo, {'push-key': 'SECRET-KEY-TEXT'}, push_context(repo),
         {'SIZE_RATCHET_PUSH_REMOTE': 'git@github.com:example/consumer.git',
          'PATH': f'{bin_dir}{os.pathsep}{os.environ["PATH"]}'})
-    assert done[PUSH].returncode == 2
-    assert 'reading the branch afterwards failed too' in done[PUSH].stderr
+    assert done[PUSH].returncode == 2 and 'reading the branch afterwards failed too' in done[PUSH].stderr
     seen = log.read_text()
     assert '-rw-------\nSECRET-KEY-TEXT\n' in seen
     lines = seen.splitlines()
-    for option in ('IdentitiesOnly=yes', 'StrictHostKeyChecking=yes', 'GlobalKnownHostsFile=/dev/null'):
+    for option in ('IdentitiesOnly=yes', 'StrictHostKeyChecking=yes', 'GlobalKnownHostsFile=/dev/null',
+                   'ConnectTimeout=15', 'ServerAliveInterval=10', 'ServerAliveCountMax=2'):
         assert option in lines
     assert ['-F', '/dev/null'] in [lines[i:i + 2] for i in range(len(lines))]
-    assert 'env-key=' in lines and 'SECRET-KEY-TEXT' not in seen.replace(
-        '-rw-------\nSECRET-KEY-TEXT\n', '')
-    assert ('github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6'
-            'UOoqKLsabgH5C9okWi0dh2l9GKJl\n') in seen
-    for kind in ('ecdsa-sha2-nistp256 AAAAE2VjZHNh', 'ssh-rsa AAAAB3NzaC1yc2E'):
+    assert 'env-key=' in lines and 'SECRET-KEY-TEXT' not in seen.replace('-rw-------\nSECRET-KEY-TEXT\n', '')
+    for kind in ('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n',
+                 'ecdsa-sha2-nistp256 AAAAE2VjZHNh', 'ssh-rsa AAAAB3NzaC1yc2E'):
         assert f'github.com {kind}' in seen
     assert 'git@github.com' in seen
     # The key file and its directory went with the push step.
     temp = Path(repo.parent / f'{repo.name}-runner-temp')
-    assert sorted(item.name for item in temp.iterdir()) == \
-        sorted(['size-ratchet-records', 'output-4', 'output-5'])
+    assert sorted(item.name for item in temp.iterdir()) == sorted(['size-ratchet-records', 'output-4', 'output-5'])
     assert 'SECRET-KEY-TEXT' not in done[MEASURE].stdout + done[PUSH].stdout + done[PUSH].stderr

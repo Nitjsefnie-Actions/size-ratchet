@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 
 import records
 
@@ -18,6 +18,9 @@ STAGED = 'size-ratchet-records'
 MESSAGE = 'ci: tighten size-ratchet records'
 BOT_NAME = 'github-actions[bot]'
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
+# Seconds, one call and all of them: the block's job has 10 minutes.
+CALL_LIMIT = 45
+NETWORK_LIMIT = 240
 # GitHub's Meta endpoint ssh_keys, pinned: ssh-keyscan trusts any answer.
 KNOWN_HOSTS = (
     'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n'
@@ -32,9 +35,9 @@ def _required(name):
     return value
 
 
-def _git(root, *args, env=None, data=None):
+def _git(root, *args, env=None, data=None, timeout=300):
     return subprocess.run(['git', '-C', str(root), *args], input=data,
-                          capture_output=True, env=env, timeout=300)
+                          capture_output=True, env=env, timeout=timeout)
 
 
 def _out(done, what):
@@ -75,7 +78,7 @@ def stage(root, records_path, maps):
 def _remote(root, *args):
     """Return the git result and whether a transport failure warrants a retry."""
     try:
-        result = _git(root, *args)
+        result = _git(root, *args, timeout=CALL_LIMIT)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(args, 124, b'', b'git timed out'), True
     if result.returncode == 0:
@@ -86,7 +89,7 @@ def _remote(root, *args):
               b'name or service not known', b'connection refused', b'connection reset',
               b'timed out', b'connection timeout', b'network is unreachable',
               b'no route to host', b'broken pipe', b'connection closed by',
-              b'closed by remote host')
+              b'closed by remote host', b'timeout, server')
     return result, any(fault in line for line in lines
                        if not line.lstrip().startswith((b'remote:', b'!'))
                        for fault in faults)
@@ -96,6 +99,12 @@ def _publish(root, git, remote, branch, sha, commit):
     target = f'refs/heads/{branch}'
     success = f'size-ratchet: pushed {commit} to {branch}'
     pauses = (1, 2, None)
+    deadline = monotonic() + NETWORK_LIMIT
+
+    def fits(calls):
+        # 2 is the longest pause.
+        return monotonic() + 2 + calls * CALL_LIMIT <= deadline
+
     for attempts, pause in enumerate(pauses, 1):
         pushed, retry = _remote(root, *git, 'push', remote, f'{commit}:{target}')
         if pushed.returncode == 0:
@@ -108,7 +117,7 @@ def _publish(root, git, remote, branch, sha, commit):
             sleep(pause)
         for delay in pauses:
             listed, retry_read = _remote(root, *git, 'ls-remote', '--exit-code', remote, target)
-            if not retry_read or not delay:
+            if not retry_read or not delay or not fits(1):
                 break
             sleep(delay)
         if listed.returncode != 0:
@@ -123,7 +132,8 @@ def _publish(root, git, remote, branch, sha, commit):
             print(f'::notice::{branch} moved past {sha} before the '
                   'records push landed; the newer push run measures again')
             return 0
-        if not retry:
+        # The push and the read that follows it.
+        if not retry or not fits(2):
             break
     if retry:
         unit = 'attempt' if attempts == 1 else 'attempts'
@@ -158,7 +168,8 @@ def push(root, records_path, default_branch):
         ssh = (f'ssh -F /dev/null -i {shlex.quote(str(key_file))} '
                '-o IdentitiesOnly=yes -o GlobalKnownHostsFile=/dev/null '
                f'-o UserKnownHostsFile={shlex.quote(str(hosts))} '
-               '-o StrictHostKeyChecking=yes')
+               '-o StrictHostKeyChecking=yes -o ConnectTimeout=15 '
+               '-o ServerAliveInterval=10 -o ServerAliveCountMax=2')
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(scratch) / 'index'),
                    GIT_AUTHOR_NAME=BOT_NAME, GIT_AUTHOR_EMAIL=BOT_EMAIL,
                    GIT_COMMITTER_NAME=BOT_NAME, GIT_COMMITTER_EMAIL=BOT_EMAIL)
