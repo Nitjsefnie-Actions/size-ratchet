@@ -71,6 +71,7 @@ def test_records_commit_lands_on_the_pushed_sha_and_its_own_run_pushes_nothing(t
     ([b'Connection refused'], [b'Connection timed out', b'Connection reset', b'moved'], [1, 1, 2], None),
     ([b'Connection closed by host port 22', None], [b'kex_exchange_identification: Connection closed by remote host', None], [1, 1], None),
     ([b'Connection reset', b'Connection refused', UNREACHED], [None] * 3, [1, 2], 'the records push to main had not landed after 3 attempts: ssh: connect'),
+    ([UNREACHED] * 3, [None] * 3, [1, 2], 'the records push to main had not landed after 3 attempts: ssh: connect'),
     ([b'timeout', None], [b'timeout', None], [1, 1], None),
     ([b'timeout'] * 2, [b'timeout', None, b'timeout', b'timeout'], [1, 1, 2, 1], 'the records push to main may or may not have landed after 2 attempts: git timed out'),
     ([b'timeout'] * 2, [b'timeout', None, b'timeout', None], [1, 1, 2, 1], 'the records push to main had not landed after 2 attempts: git timed out'),
@@ -81,8 +82,7 @@ def test_records_commit_lands_on_the_pushed_sha_and_its_own_run_pushes_nothing(t
     ([b' ! [remote rejected] main -> main (backend connection timed out)'], [None], [], REFUSED),
     ([b'Channel closed by policy\nremote: ruleset says connection refused'], [None], [], REFUSED)] + [([fault, None], [None], [1], None) for fault in (
         b'Temporary failure in name resolution', b'Name or service not known', b'Connection timeout',
-        b'connect: Network is unreachable', b'connect: No route to host', b'client_loop: send disconnect: Broken pipe',
-        b'Connection to github.com closed by remote host.', b'Timeout, server github.com not responding.')])
+        b'connect: Network is unreachable', b'connect: No route to host', b'client_loop: send disconnect: Broken pipe', b'Connection to github.com closed by remote host.', b'Timeout, server github.com not responding.')])
 def test_network_retries(tmp_path, monkeypatch, capsys, pushes, reads, pauses, failure):
     repo, sha, remote = loose_repo(tmp_path)
     for name, value in dict(GITHUB_SHA=sha, RUNNER_TEMP=str(tmp_path), SIZE_RATCHET_PUSH_KEY='test', SIZE_RATCHET_PUSH_REMOTE=str(remote)).items():
