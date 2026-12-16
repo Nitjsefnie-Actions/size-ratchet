@@ -52,7 +52,7 @@ updates:
       prefix: ci
       include: scope
     # A bump a pinned parent's bound refuses fails every job that installs
-    # requirements-lint.txt. astroid moves with pylint (astroid<=4.4),
+    # requirements-lint.txt. astroid moves with pylint (astroid<=4.5),
     # never alone, so it skips every version update; mccabe (<0.8) skips
     # minor and major, isort (<10) major, as read from the pinned pylint's
     # metadata.
