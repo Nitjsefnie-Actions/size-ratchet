@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
 
       - if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
-        uses: Nitjsefnie-Actions/freshness@44b9c75f04adeae14f83cfc1b6692f3b21ca346f # v1.1.1
+        uses: Nitjsefnie-Actions/freshness@1e872a05b05219c830a944659d9e61cbfd1d6ce3 # v1.2.0
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
