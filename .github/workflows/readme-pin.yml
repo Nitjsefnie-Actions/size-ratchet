@@ -21,6 +21,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/readme-pin@b638fc258aeaf6cb8cbdaa5e528dcba7ea95501a # v1.0.0
+      - uses: Nitjsefnie-Actions/readme-pin@39fb31302b789024f895dd0575c98824eb06e0c1 # v1.0.2
         with:
           action: Nitjsefnie-Actions/size-ratchet
