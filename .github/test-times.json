@@ -13,7 +13,8 @@
         7.25,
         10.02,
         3.65,
-        13.55
+        13.55,
+        5.84
       ],
       "tests/test_check_seed.py": [
         8.25,
@@ -50,7 +51,8 @@
         13.73,
         19.25,
         8.66,
-        24.46
+        24.46,
+        22.87
       ],
       "tests/test_records.py": [
         1.01
@@ -69,7 +71,8 @@
       "tests/test_trees_push.py": [
         25.35,
         17.85,
-        13.33
+        13.33,
+        24.36
       ]
     },
     "ubuntu-latest-py3.15": {
@@ -85,7 +88,8 @@
       ],
       "tests/test_check_seed.py": [
         3.51,
-        2.44
+        2.44,
+        3.99
       ],
       "tests/test_cli.py": [
         14.6,
@@ -109,7 +113,8 @@
       ],
       "tests/test_push.py": [
         6.15,
-        9.01
+        9.01,
+        12.01
       ],
       "tests/test_records.py": [
         0.36
@@ -124,7 +129,8 @@
       ],
       "tests/test_trees_push.py": [
         12.94,
-        9.16
+        9.16,
+        14.67
       ]
     }
   }
