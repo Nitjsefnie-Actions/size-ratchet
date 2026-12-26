@@ -176,6 +176,10 @@ the job runs it up to three times, waiting 15 and then 30 seconds. Only an
 audit error (exit 1) is retried. Findings (exits 11–14) and other errors
 fail immediately.
 
+Comments in the workflows give the reasons for the remaining choices:
+`secrets.yml` for the secret scan's cron slot and concurrency group, and
+`actionlint.yml` for the `paths-ignore` on its push trigger.
+
 ## Commit messages
 
 Conventional Commits, and the scope is **required** rather than optional:
