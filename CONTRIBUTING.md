@@ -149,6 +149,25 @@ rather than running the runner inline, which would stop this repository's
 CI from executing the composite action itself on a real runner; the suite
 only emulates its steps.
 
+## CI conventions
+
+Both pip directories hold CI tools, so the shared Dependabot entry uses
+`ci(deps)` as required by the commit rules below. The ignore list follows
+Pylint's bounds on astroid, isort and mccabe.
+
+The required aggregate in `tests.yml` calls `secrets.yml` on pull requests
+and pushes to main. Direct triggers would duplicate those scans. The daily
+run also covers commits that skipped CI.
+
+The audit covers both the root requirements and the tool locks under
+`.github/workflows/`, where the pip-audit lock lives. It retries the whole
+install so a transient failure outside pip's own retry list, such as an
+HTTP 504, gets another attempt.
+
+The actionlint job uses the shared download and retry scripts for the
+tarball and the hash-locked tools. It checks the tarball's SHA-256 before
+extraction. Zizmor runs once so a finding fails the job immediately.
+
 ## Commit messages
 
 Conventional Commits, and the scope is **required** rather than optional:
