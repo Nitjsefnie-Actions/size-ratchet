@@ -159,16 +159,17 @@ The required aggregate in `tests.yml` calls `secrets.yml` on pull requests
 and pushes to main. Direct triggers would duplicate those scans. The daily
 run also covers commits that skipped CI.
 
-The audit covers both the root requirements and the tool locks under
-`.github/workflows/`, where the pip-audit lock lives. It retries the whole
+The audit covers the requirements files at the root and under
+`.github/workflows/`. The pip-audit manifest pins the tool but lets its
+dependencies resolve afresh on each run. The job retries the whole
 install so a transient failure outside pip's own retry list, such as an
 HTTP 504, gets another attempt.
 
 The actionlint job keeps curl's timeouts and retry limits in
 `download.sh` and checks the archive's SHA-256 before extraction.
 It uses `retry.sh` so tool installs get the same backoff as test installs.
-One hash-locked install supplies both zizmor and PyYAML, which converts
-the composite steps into a workflow for actionlint.
+One hash-locked install from `.github/workflows/requirements.txt` supplies
+both zizmor and PyYAML, which wraps the composite steps for actionlint.
 
 The job runs zizmor once because its GitHub REST client already retries
 requests up to three times on 5xx, 408 and 429 responses. A connection
