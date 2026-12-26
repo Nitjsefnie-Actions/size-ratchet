@@ -51,6 +51,14 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    groups:
+      pip:
+        patterns:
+          - "*"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     # A bump a pinned parent's bound refuses fails every job that installs
     # requirements-lint.txt. astroid (<=4.5) and mccabe (<0.8) skip minor
     # and major, isort (<10) major, as read from the pinned pylint's
