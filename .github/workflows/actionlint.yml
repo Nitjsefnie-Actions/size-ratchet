@@ -150,4 +150,14 @@ jobs:
           # known-vulnerable action versions). Read-only, and this workflow
           # declares contents: read.
           GH_TOKEN: ${{ github.token }}
-        run: zizmor --no-progress .github/workflows/ action.yml
+        # zizmor retries its REST calls only, not its git requests, so one 5xx
+        # there exits 1 (audit error). Only that exit is retried: findings
+        # (11-14) and any other failure fail at once.
+        run: |
+          for attempt in 1 2 3; do
+            status=0
+            zizmor --no-progress .github/workflows/ action.yml || status=$?
+            if [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ]; then exit "$status"; fi
+            echo "Attempt $attempt failed with an audit error. Retrying zizmor."
+            sleep $(( attempt * 15 ))
+          done

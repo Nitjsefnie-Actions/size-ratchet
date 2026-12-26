@@ -171,9 +171,10 @@ It uses `retry.sh` so tool installs get the same backoff as test installs.
 One hash-locked install from `.github/workflows/requirements.txt` supplies
 both zizmor and PyYAML, which wraps the composite steps for actionlint.
 
-The job runs zizmor once because its GitHub REST client already retries
-requests up to three times on 5xx, 408 and 429 responses. A connection
-failure can still fail the job and require a manual rerun.
+zizmor retries its GitHub REST calls itself but not its git requests, so
+the job runs it up to three times, waiting 15 and then 30 seconds. Only an
+audit error (exit 1) is retried. Findings (exits 11–14) and other errors
+fail immediately.
 
 ## Commit messages
 
