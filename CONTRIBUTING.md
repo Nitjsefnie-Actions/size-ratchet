@@ -164,9 +164,15 @@ The audit covers both the root requirements and the tool locks under
 install so a transient failure outside pip's own retry list, such as an
 HTTP 504, gets another attempt.
 
-The actionlint job uses the shared download and retry scripts for the
-tarball and the hash-locked tools. It checks the tarball's SHA-256 before
-extraction. Zizmor runs once so a finding fails the job immediately.
+The actionlint job keeps curl's timeouts and retry limits in
+`download.sh` and checks the archive's SHA-256 before extraction.
+It uses `retry.sh` so tool installs get the same backoff as test installs.
+One hash-locked install supplies both zizmor and PyYAML, which converts
+the composite steps into a workflow for actionlint.
+
+The job runs zizmor once because its GitHub REST client already retries
+requests up to three times on 5xx, 408 and 429 responses. A connection
+failure can still fail the job and require a manual rerun.
 
 ## Commit messages
 
