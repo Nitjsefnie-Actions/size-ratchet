@@ -213,6 +213,7 @@ def test_the_composite_uses_a_bash_shell():
 @pytest.mark.parametrize('error, codes', [
     *(('HTTP status server error (502 Bad Gateway) for url (x)', codes)
       for codes in ([13], [1, 0], [1, 14], [1, 1, 1])),
+    ('HTTP status client error (408 Request Timeout) for url (x)', [1, 0]),
     ('HTTP status client error (429 Too Many Requests) for url (x)', [1, 0]),
     ('error sending request for url (x)', [1, 0]),
     ('error decoding response body for url (x)', [1, 0]),
