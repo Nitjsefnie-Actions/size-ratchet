@@ -172,7 +172,7 @@ def test_the_own_gate_mirrors_the_block():
     assert 'workflow_dispatch' in tests_yml[True]
 
 
-# --- the block's inputs, driven end to end -------------------------------
+# --- the block's inputs, driven end to end ---
 
 
 def test_a_pull_request_shrink_passes_under_the_block_defaults(tmp_path):
