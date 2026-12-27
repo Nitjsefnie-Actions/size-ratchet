@@ -172,9 +172,11 @@ One hash-locked install from `.github/workflows/requirements.txt` supplies
 both zizmor and PyYAML, which wraps the composite steps for actionlint.
 
 zizmor retries its GitHub REST calls itself but not its git requests, so
-the job runs it up to three times, waiting 15 and then 30 seconds. Only an
-audit error (exit 1) is retried. Findings (exits 11–14) and other errors
-fail immediately.
+the job runs it up to three times, waiting 15 and then 30 seconds. It is
+retried only when it exits 1 and its error output names a transient request
+failure: a 5xx, 408 or 429 answer, or a broken connection. Findings (exits
+11–14) and permanent errors, such as an unreadable configuration, fail
+immediately.
 
 Comments in the workflows give the reasons for the remaining choices:
 `secrets.yml` for the secret scan's cron slot and concurrency group, and
