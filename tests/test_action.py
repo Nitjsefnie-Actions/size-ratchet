@@ -238,7 +238,7 @@ def test_the_zizmor_step_repeats_a_transient_error_alone(tmp_path, error, codes)
         ['bash', '-e', '-c', script], capture_output=True, text=True, timeout=60,
         env={**os.environ, 'RUNNER_TEMP': str(tmp_path),
              'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}'})
-    call = 'zizmor --no-progress .github/workflows/ action.yml\n'
+    call = 'zizmor --no-progress --strict-collection .github/workflows/ action.yml\n'
     waits = ''.join(f'sleep {15 * n}\n{call}' for n in range(1, len(codes)))
     assert (done.returncode, log.read_text()) == (codes[-1], call + waits)
     assert done.stderr == f'{error}\n' * len(codes)
