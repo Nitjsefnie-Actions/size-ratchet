@@ -175,8 +175,8 @@ zizmor retries its GitHub REST calls itself but not its git requests, so
 the job runs it up to three times, waiting 15 and then 30 seconds. It is
 retried only when it exits 1 and its error output names a transient request
 failure: a 5xx, 408 or 429 answer, or a broken connection. Findings (exits
-11–14) and permanent errors, such as an unreadable configuration, fail
-immediately.
+11–14) and permanent errors, such as an unreadable configuration or a file
+zizmor cannot load, fail immediately.
 
 Comments in the workflows give the reasons for the remaining choices:
 `secrets.yml` for the secret scan's cron slot and concurrency group, and
