@@ -2,6 +2,8 @@
 !.gitignore
 !.gitleaks.toml
 !LICENSE
+!LICENSES/
+!LICENSES/MIT.txt
 !CODE_OF_CONDUCT.md
 !README.md
 !CONTRIBUTING.md
