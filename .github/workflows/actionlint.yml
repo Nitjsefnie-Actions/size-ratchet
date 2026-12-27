@@ -151,13 +151,18 @@ jobs:
           # declares contents: read.
           GH_TOKEN: ${{ github.token }}
         # zizmor retries its REST calls only, not its git requests, so one 5xx
-        # there exits 1 (audit error). Only that exit is retried: findings
-        # (11-14) and any other failure fail at once.
+        # there exits 1. A broken configuration or input exits 1 too, so the
+        # cause zizmor prints decides: only a 5xx, 408 or 429 answer or a
+        # broken connection is retried. Anything else fails at once.
         run: |
+          transient='HTTP status (server error|client error \((408|429) )|error (sending request|decoding response body) for url'
           for attempt in 1 2 3; do
             status=0
-            zizmor --no-progress .github/workflows/ action.yml || status=$?
-            if [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ]; then exit "$status"; fi
-            echo "Attempt $attempt failed with an audit error. Retrying zizmor."
+            zizmor --no-progress .github/workflows/ action.yml 2> "$RUNNER_TEMP/zizmor.err" || status=$?
+            cat "$RUNNER_TEMP/zizmor.err" >&2
+            if [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ] || ! grep -qE "$transient" "$RUNNER_TEMP/zizmor.err"; then
+              exit "$status"
+            fi
+            echo "Attempt $attempt failed on a request to GitHub. Retrying zizmor."
             sleep $(( attempt * 15 ))
           done
