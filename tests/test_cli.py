@@ -198,11 +198,11 @@ def test_the_seed_paths_unclassified_check_fails(tmp_path):
 
 
 @pytest.mark.parametrize('document', ['{"baseline": {', '{"baseline":',
-                                      '{"trees": {"tests/": 20}} junk',
+                                      '{not json', '{"trees": {"tests/": 20}} junk',
                                       b'{"baseline": {"\xff": 1}}'])
-def test_a_truncated_records_file_is_a_configuration_error(tmp_path, document):
+def test_a_corrupt_records_file_is_a_configuration_error(tmp_path, document):
     repo = make_repo(tmp_path, {'src/a.py': 'x\n'})
-    add_and_commit(repo, RECORDS, document, 'truncate the records file')
+    add_and_commit(repo, RECORDS, document, 'break the records file')
     done = run_gate(repo, 'tighten')
     assert done.returncode == 2, done.stderr
     assert 'records file' in done.stderr and 'size-baseline.json' in done.stderr
@@ -274,6 +274,7 @@ def test_auto_verifies_a_push_to_the_default_branch(tmp_path):
                     extra_env={'GITHUB_EVENT_NAME': 'push',
                                'GITHUB_REF': 'refs/heads/main'})
     assert done.returncode == 1
+    assert 'records are loose' in done.stderr
     assert 'push-key is unset, so no run commits them' in done.stderr
     # 500 is at the ceiling: the record graduates, so tighten writes a
     # drop, not a lowering.
@@ -381,14 +382,6 @@ def test_an_unreadable_file_fails_the_run_naming_it(tmp_path):
     done = run_gate(repo, 'tighten')
     assert done.returncode == 2, done.stderr
     assert 'src/big.py' in done.stderr
-
-
-def test_a_corrupt_records_file_is_a_configuration_error(tmp_path):
-    repo = make_repo(tmp_path, {'src/big.py': BIG, 'broken.txt': 'x\n'})
-    add_and_commit(repo, RECORDS, '{not json', 'break the records file')
-    done = run_gate(repo, 'tighten')
-    assert done.returncode == 2
-    assert 'records file' in done.stderr
 
 
 @pytest.mark.parametrize('name,value,match', [

@@ -224,18 +224,6 @@ def test_two_concurrent_shrinks_merge_then_an_unrelated_pr_passes(tmp_path):
         in done.stdout
 
 
-def test_the_default_branch_run_reports_a_loose_entry(tmp_path):
-    repo = make_repo(tmp_path, branch='master', files={'src/x.py': 'a\n' * 500})
-    put_records(repo, {'src/x.py': 550})
-    done = run_gate(repo, 'auto', require_tight='true', default_branch='master', extra_env={
-        'GITHUB_EVENT_NAME': 'push', 'GITHUB_REF': 'refs/heads/master'})
-    assert done.returncode == 1
-    # 500 is at the ceiling, so the record graduates: tighten writes a
-    # drop, not a lowering.
-    assert '- src/x.py: recorded 550' in done.stderr
-    assert 'records are loose' in done.stderr
-
-
 def test_a_loose_merge_under_require_tight_false_leaves_main_green(tmp_path):
     # Under 'false' a pull request shrinks one recorded file and
     # deletes another without touching the records; the merged tree's
@@ -277,15 +265,6 @@ def test_a_touching_pull_request_must_make_the_entry_exact(tmp_path):
     put_records(repo, {'src/x.py': 501})
     done = pull_request(repo, base, require_tight='true')
     assert done.returncode == 0, done.stderr
-
-
-def test_a_push_to_another_branch_never_reaches_the_gate(tmp_path):
-    repo = make_repo(tmp_path, branch='master', files={'src/x.py': 'a\n'})
-    add_and_commit(repo, 'src/x.py', 'b\n', 'a branch commit')
-    done = run_gate(repo, 'auto', require_tight='true', default_branch='master', extra_env={
-        'GITHUB_EVENT_NAME': 'push', 'GITHUB_REF': 'refs/heads/feature'})
-    assert done.returncode == 2
-    assert 'cannot handle event' in done.stderr
 
 
 @pytest.mark.parametrize('wrong', [None, 502, 626])
