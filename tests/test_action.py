@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from tests._block_harness import MEASURE, PUSH, run_action
@@ -207,3 +208,27 @@ def test_the_composite_uses_a_bash_shell():
     for item in action()['runs']['steps']:
         if 'run' in item:
             assert item['shell'] == 'bash', item['name']
+
+
+@pytest.mark.parametrize('codes', [[13], [1, 0], [1, 14], [1, 1, 1]])
+def test_the_zizmor_step_repeats_an_audit_error_alone(tmp_path, codes):
+    # zizmor exits 1 on an audit error and 11 to 14 on findings. The stub's
+    # nth call exits with the nth code, and the log keeps calls and waits.
+    jobs = yaml.safe_load((ACTION_ROOT / '.github' / 'workflows' /
+                           'actionlint.yml').read_text())['jobs']
+    script, = [item['run'] for item in jobs['actionlint']['steps']
+               if item.get('name') == 'zizmor']
+    log = tmp_path / 'log'
+    for name, body in {
+            'sleep': f'echo "sleep $1" >> "{log}"',
+            'zizmor': f'echo zizmor >> "{log}"\n'
+                      f'set -- {" ".join(map(str, codes))}\n'
+                      f'shift $(($(grep -c zizmor "{log}") - 1))\nexit "$1"',
+    }.items():
+        (tmp_path / name).write_text(f'#!/bin/sh\n{body}\n')
+        (tmp_path / name).chmod(0o755)
+    done = subprocess.run(
+        ['bash', '-e', '-c', script], capture_output=True, text=True, timeout=60,
+        env={**os.environ, 'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}'})
+    waits = ''.join(f'sleep {15 * n}\nzizmor\n' for n in range(1, len(codes)))
+    assert (done.returncode, log.read_text()) == (codes[-1], 'zizmor\n' + waits)
