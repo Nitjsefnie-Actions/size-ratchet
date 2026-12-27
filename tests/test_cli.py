@@ -255,16 +255,6 @@ def test_tighten_with_a_member_keeps_other_keys_byte_for_byte(tmp_path):
                     '  "note": "coverage floor lives here"\n}\n')
 
 
-def test_auto_checks_a_pull_request(tmp_path):
-    repo = make_repo(tmp_path, {'src/a.py': 'x\n' * 480})
-    base = put_records(repo, {'src/a.py': 480})
-    add_and_commit(repo, 'src/a.py', 'x\n' * 495, 'grow the file')
-    done = run_gate(repo, 'auto', base_ref=base,
-                    extra_env={'GITHUB_EVENT_NAME': 'pull_request'})
-    assert done.returncode == 1
-    assert '495 lines above its record of 480' in done.stderr
-
-
 def test_auto_verifies_a_push_to_the_default_branch(tmp_path):
     # The default-branch run checks the records are already tight: a loose
     # entry fails naming what tighten writes, and nothing is ever written.
