@@ -151,9 +151,9 @@ jobs:
           # declares contents: read.
           GH_TOKEN: ${{ github.token }}
         # zizmor retries its REST calls only, not its git requests, so one 5xx
-        # there exits 1. A broken configuration or input exits 1 too, so the
-        # cause zizmor prints decides: only a 5xx, 408 or 429 answer or a
-        # broken connection is retried. Anything else fails at once.
+        # there exits 1. A broken configuration or a missing input exits 1 too,
+        # so the cause zizmor prints decides: only a 5xx, 408 or 429 answer or
+        # a broken connection is retried. Anything else fails at once.
         run: |
           transient='HTTP status (server error|client error \((408|429) )|error (sending request|decoding response body) for url'
           for attempt in 1 2 3; do
