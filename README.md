@@ -258,7 +258,7 @@ none of these extensions has no type.
 
 | Type | Extensions | Default ceiling |
 | --- | --- | --- |
-| `source` | `.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.sh`, `.bash` | 500 |
+| `source` | `.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.sh`, `.bash`, `.rs` | 500 |
 | `stylesheet` | `.css`, `.scss` | 500 |
 | `sql` | `.sql` | 500 |
 | `yaml` | `.yml`, `.yaml` | 500 |
@@ -391,8 +391,10 @@ Three consequences for an adopting PR:
 - **The widening limit.** After seeding, a change that brings an
   over-ceiling file under measurement — a lowered ceiling, a removed
   exclusion, a new type — fails check for that file until it is excluded
-  or shrunk. **A release that adds a type is a major version** for exactly
-  this reason.
+  or shrunk. To record such files instead, the pull request that brings
+  them in names a new `member` and deletes the old map, so every record
+  is seeded afresh. **A release that adds a type is a major version** for
+  exactly this reason.
 - An adopter that already keeps another size baseline seeds under a new
   `member` or the default file and deletes the old one in the same PR.
 

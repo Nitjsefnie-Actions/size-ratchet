@@ -15,7 +15,8 @@ from __future__ import annotations
 import re
 
 TYPES = {
-    'source': ('.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.sh', '.bash'),
+    'source': ('.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.sh', '.bash',
+               '.rs'),
     'stylesheet': ('.css', '.scss'),
     'sql': ('.sql',),
     'yaml': ('.yml', '.yaml'),
