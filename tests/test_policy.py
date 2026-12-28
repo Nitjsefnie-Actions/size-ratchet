@@ -18,7 +18,7 @@ from tests.helpers import RECORDS_PATH, git, make_repo, run_gate  # noqa: E402
 def test_every_named_extension_has_its_type():
     expected = {
         'source': ('.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx',
-                   '.sh', '.bash'),
+                   '.sh', '.bash', '.rs'),
         'stylesheet': ('.css', '.scss'),
         'sql': ('.sql',),
         'yaml': ('.yml', '.yaml'),
