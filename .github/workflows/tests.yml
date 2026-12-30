@@ -51,7 +51,7 @@ jobs:
       # main's gate-defining commits, and a workflow-name scope takes the ci type.
       - if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
         uses: Nitjsefnie-Actions/freshness@bdf5152dd12b0c116a179ef59598d0ba7defd00e # v1.4.0
-      - uses: Nitjsefnie-Actions/commit-scopes@8de5cf8631e2cbb0069ebf840918c07ff5f05f74 # v1.1.0
+      - uses: Nitjsefnie-Actions/commit-scopes@20534b5fc127f996cc0877dadd829f4b81f15af8 # v1.1.1
 
       # ShellCheck ships with the image (0.9.0-1 on ubuntu-24.04, which
       # ubuntu-latest currently maps to, per the runner-images docs:
@@ -83,7 +83,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        uses: Nitjsefnie-Actions/test-ratchet/plan@2f597ef7ce2a66f28095434d7642ccf8a2bf1025 # v2.7.0
+        uses: Nitjsefnie-Actions/test-ratchet/plan@e42b93c734dfaf310bbfb64501b517878cc06dc7 # v2.7.2
         with:
           tests: tests/**/test_*.py
           times: .github/test-times.json
@@ -164,7 +164,7 @@ jobs:
       # The cell is the OS and the Python minor, as the floor's record names
       # it, so a second minor gets its own timing and coverage records
       # instead of overwriting this one.
-      - uses: Nitjsefnie-Actions/test-ratchet/run@2f597ef7ce2a66f28095434d7642ccf8a2bf1025 # v2.7.0
+      - uses: Nitjsefnie-Actions/test-ratchet/run@e42b93c734dfaf310bbfb64501b517878cc06dc7 # v2.7.2
         with:
           runner: pytest
           tests: tests/**/test_*.py
@@ -192,7 +192,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@2f597ef7ce2a66f28095434d7642ccf8a2bf1025 # v2.7.0
+      - uses: Nitjsefnie-Actions/test-ratchet/report@e42b93c734dfaf310bbfb64501b517878cc06dc7 # v2.7.2
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-py3.15
