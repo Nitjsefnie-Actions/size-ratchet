@@ -51,7 +51,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
-        uses: Nitjsefnie-Actions/size-ratchet@3926665da0d3d78c9c42df8915ceec581edc52ba # v5.0.1
+        uses: Nitjsefnie-Actions/size-ratchet@e85d261d35e569e78f270d46205f6e2e2ede7fd4 # v5.0.2
         with:
           ceilings: ''
           overrides: ''
