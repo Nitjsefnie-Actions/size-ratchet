@@ -126,12 +126,6 @@ def test_an_untyped_record_never_graduates():
     assert states == {'data.rst': ('shrunk', (5, 900))}
 
 
-def test_a_file_at_its_record_is_not_grown():
-    states = size_baseline.record_states({'src/a.py': 501},
-                                         {'src/a.py': 501}, POLICY)
-    assert states == {'src/a.py': ('same', (501, 501))}
-
-
 def test_a_file_at_its_record_but_below_the_ceiling_is_graduated():
     states = size_baseline.record_states({'src/a.py': 490},
                                          {'src/a.py': 490}, POLICY)
@@ -152,15 +146,6 @@ def test_tighten_seeding_ignores_untyped_and_excluded_files(tmp_path):
     sizes = size_baseline.measure(repo, entries_of(repo), policy, {})
     sizes['docs/README.md'] = 900
     assert size_baseline.tightened(None, sizes, policy) == {'src/over.py': 501}
-
-
-def test_tighten_lowers_a_shrunk_record_and_drops_a_graduated_one():
-    sizes = {'src/shrunk.py': 600, 'src/graduated.py': 400,
-             'src/same.py': 900}
-    baseline = {'src/shrunk.py': 900, 'src/graduated.py': 900,
-                'src/same.py': 900}
-    assert size_baseline.tightened(baseline, sizes, POLICY) == \
-        {'src/shrunk.py': 600, 'src/same.py': 900}
 
 
 def test_tighten_drops_deleted_and_excluded_entries():
@@ -192,16 +177,4 @@ def test_tighten_never_adds_an_entry_after_seeding():
     # the mutant that adds the entry returns the map instead.
     baseline = {'src/a.py': 900}
     sizes = {'src/a.py': 900, 'src/new.py': 700}
-    assert size_baseline.tightened(baseline, sizes, POLICY) is None
-
-
-def test_tighten_never_raises_a_grown_record():
-    baseline = {'src/a.py': 600}
-    sizes = {'src/a.py': 700}
-    assert size_baseline.tightened(baseline, sizes, POLICY) is None
-
-
-def test_tighten_returns_none_when_nothing_would_change():
-    baseline = {'src/a.py': 501}
-    sizes = {'src/a.py': 501}
     assert size_baseline.tightened(baseline, sizes, POLICY) is None

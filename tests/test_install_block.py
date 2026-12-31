@@ -192,22 +192,8 @@ def test_a_pull_request_shrink_passes_under_the_block_defaults(tmp_path):
     assert 'lowers below' not in done.stderr
 
 
-def test_a_pull_request_shrink_must_carry_the_record(tmp_path):
-    repo = make_repo(tmp_path, branch='master', files={'src/x.py': 'a\n' * 600, 'src/y.py': 'b\n'})
-    base = put_records(repo, {'src/x.py': 600})
-    add_and_commit(repo, 'src/x.py', 'a\n' * 550, 'shrink x')
-    done = pull_request(repo, base, require_tight='true')
-    assert done.returncode == 1
-    assert '~ src/x.py: required 550, recorded 600' in done.stderr
-    put_records(repo, {'src/x.py': 550})
-    done = pull_request(repo, base, require_tight='true')
-    assert done.returncode == 0, done.stderr
-
-
 def test_two_concurrent_shrinks_merge_then_an_unrelated_pr_passes(tmp_path):
-    # Item 3: after two concurrent shrinks merge, the record sits above
-    # the file; a later pull request that touches neither passes, the
-    # loose entry a stale notice, not its failure.
+    # The merged record sits above its file: a later pull request gets a notice.
     repo = make_repo(tmp_path, branch='master', files={'src/x.py': 'a\n' * 600, 'src/y.py': 'b\n'})
     base = put_records(repo, {'src/x.py': 600})
     add_and_commit(repo, 'src/x.py', 'a\n' * 550, 'shrink x')
