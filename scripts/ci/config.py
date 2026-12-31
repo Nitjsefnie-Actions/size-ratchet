@@ -25,6 +25,7 @@ DEFAULT_CEILING = 500
 
 MODES = ('auto', 'check', 'tighten')
 TREES_MEMBER = 'trees'
+SEEDING = 'https://github.com/Nitjsefnie-Actions/size-ratchet#seeding'
 STALE = ('warn', 'fail')
 _DIGITS = re.compile(r'[0-9]+')
 _NTFS_DOT_GIT = re.compile(r'(^|.\\)(\.git|git~1)[. ]*([:\\]|\Z)',

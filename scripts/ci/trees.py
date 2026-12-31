@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import records
 import size_baseline
-from config import TREES_MEMBER
+from config import SEEDING, TREES_MEMBER
 
 FEATURE_SUBJECT = re.compile(r'feat(\([^)]*\))?!?:')
 RAISE_REMEDY = (
@@ -116,13 +116,14 @@ def _check(root, base_ref, base, head, sums, base_sums, require_tight):
                     f'{folder}: {total} lines above the base total of '
                     f'{base_sums[folder]}; the base has no record, so its '
                     'total binds unless the head carries the seed tighten '
-                    'writes')
+                    f'writes ({SEEDING} has the command)')
             continue
         if folder not in base:
             if record != total:
                 failures.append(
                     f'{folder}: the base has no record, so the head must '
-                    f'carry the seed tighten writes: total {total}, {shown}')
+                    f'carry the seed tighten writes: total {total}, {shown}; '
+                    f'{SEEDING} has the command')
             continue
         if record is None:
             failures.append(f'{folder}: the head drops the record (base '

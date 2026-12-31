@@ -44,6 +44,7 @@ def test_an_over_ceiling_file_grown_without_records_fails(tmp_path):
     assert done.returncode == 1
     assert 'src/big.py: 502 lines above its base count of 501' in done.stderr
     assert 'Or carry the exact seed' in done.stderr
+    assert 'size-ratchet#seeding has the command' in done.stderr
 
 
 @pytest.mark.parametrize('path', ['src/new.py', 'src/small.py'])

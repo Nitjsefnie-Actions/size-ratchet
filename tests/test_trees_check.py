@@ -81,6 +81,7 @@ def test_no_head_entry_fails_past_the_base_total(tmp_path, make_base):
     done = check(repo, base)
     assert done.returncode == 1
     assert 'tests/: 16 lines above the base total of 15' in done.stderr
+    assert 'size-ratchet#seeding has the command' in done.stderr
     put(repo, {'tests/': 16}, {})
     done = check(repo, base)
     assert done.returncode == 0, done.stderr

@@ -24,7 +24,7 @@ from records import diff_report, diff_report_subset
 
 
 # Re-exported: the policy prices files by these, and callers reach them here.
-from config import DEFAULT_CEILING, TYPES, Policy, type_of  # noqa: E402,F401
+from config import DEFAULT_CEILING, SEEDING, TYPES, Policy, type_of  # noqa: E402,F401
 __all__ = ('DEFAULT_CEILING', 'TYPES', 'Policy', 'type_of')
 
 GROWTH_REMEDY = (
@@ -41,7 +41,7 @@ RESTORE_REMEDY = (
     "tighten then writes; tighten never drops an untyped file's record.")
 SEED_REMEDY = (
     'Run the action in tighten mode on the proposed head and commit the '
-    'records file it writes.')
+    f'records file it writes; {SEEDING} has the command.')
 
 STALE_REASONS = {
     'deleted': 'the file is gone from the tree',
