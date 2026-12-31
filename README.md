@@ -64,15 +64,15 @@ jobs:
           stale: 'warn'
           require-tight: 'false'
           push-key: ${{ secrets.MASTER_PUSH_DEPLOY_KEY }}
-          tree-budgets: 'tests/'
+          tree-budgets: ''
 ```
 
-The `with:` block shows **every input**, at its default except
-`tree-budgets`, which names `tests/`: every repository that adopts the
-block budgets its test tree, and this one does too. Set that line to the
-folder to bound, or to `''` (the input's default) to budget no tree.
-Omit the block and a bare `uses:` step behaves the same on these events,
-budgeting no tree. The gate's steps run
+The `with:` block shows **every input** at its default except
+`push-key`, which reads the deploy key's secret and is empty, the
+default, until that secret exists (see Setting up the deploy key). A
+limit on a folder's total is an addition (see Tree budgets). A
+repository that saves a newer block over its own keeps the values it set
+in `with:`. The gate's steps run
 only on a pull request or a push to the repository's default branch,
 resolved from the event at run time; on any other event the block runs
 on — a push to `main` or `master` where that is not the default branch,
@@ -473,6 +473,13 @@ two listed folders counts toward both. Totals live under the records
 file's top-level `trees` key, `{"tests/": 139242}`, whatever `member`
 says; `member` still selects only the per-file map. With `tree-budgets`
 empty, the default, nothing reads, judges or writes `trees`.
+
+`tree-budgets: 'tests/'` in the block's `with:` budgets the test tree. It
+binds every pull request that adds lines there: a `fix:` that brings a
+regression test then fails unless it removes as many lines elsewhere under
+`tests/`, because only a pull request with a `feat` commit may raise a
+recorded budget. Until the first budget is recorded, any pull request
+that grows the folder commits the seed instead (see Seeding).
 
 - **Tighten** seeds a missing budget at the folder's total, lowers one
   above it, drops one for a folder no longer listed, and never raises one.

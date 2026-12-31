@@ -69,7 +69,7 @@ def test_a_branch_push_starts_a_run_only_on_main_or_master(
         workflow='size baseline')
     assert ran == steps
     if steps:
-        # No key is bound in this model, so the loose entry is a warning.
+        # No key is bound here, so the loose entry is a warning.
         assert done[MEASURE].returncode == 0, done[MEASURE].stderr
         assert ('::warning::loose record: - src/x.py: recorded 550 '
                 '(push-key is unset, so no run commits it)\n') \
@@ -82,7 +82,7 @@ def test_a_tag_push_starts_no_run():
 
 
 def test_the_concurrency_group_splits_a_called_run_from_the_standalone_run():
-    # Item 3: no other run of the block cancels a called run.
+    # No other run of the block cancels a called run.
     standalone_pr = {'workflow': 'size baseline', 'event_name': 'pull_request',
                      'ref': 'refs/pull/5/merge'}
     called = {'workflow': 'ci-gate', 'event_name': 'pull_request',
@@ -135,17 +135,13 @@ def test_a_push_run_cancels_no_other_commit_s_run():
     assert install_block()['concurrency']['cancel-in-progress'] is True
 
 
-def test_the_block_shows_every_input_and_the_consumer_tree_budget():
+def test_the_block_shows_every_input():
     inputs = yaml.safe_load((ACTION_ROOT / 'action.yml').read_text())['inputs']
     shown = block_with_inputs()
     assert set(shown) == set(inputs)
     for name, spec in inputs.items():
-        if name not in ('push-key', 'tree-budgets'):
+        if name != 'push-key':
             assert shown[name] == spec['default'], name
-            continue
-        if name == 'tree-budgets':
-            assert inputs[name]['default'] == ''
-            assert shown[name] == 'tests/'
     assert inputs['push-key']['default'] == ''
     assert shown['push-key'] == '${{ secrets.MASTER_PUSH_DEPLOY_KEY }}'
 
