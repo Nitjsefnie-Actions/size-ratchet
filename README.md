@@ -80,8 +80,16 @@ a called run whose caller event is neither — the job completes green
 without measuring. A push to any other branch, or a tag, starts no run
 of the block, so a pull request from any branch but `main` or
 `master` carries only the pull request's run on its head commit, and a
-reader taking the newest run on that commit reads the check. The
-checkout selects the PR's head tree; full history supplies the PR base without retaining a
+reader taking the newest run on that commit reads the check.
+
+A repository with a [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+adds `merge_group:` to the block's `on:` list, or to the events of the
+workflow that calls it: the queue waits for each required check to report
+on that event, and without the trigger it waits in vain. That run
+completes green without measuring, since each pull request was checked
+before it was queued.
+
+The checkout selects the PR's head tree; full history supplies the PR base without retaining a
 token. The action needs a Git checkout, bash and Python 3.15, which it
 sets up itself; when that install fails twice, a minute apart, it warns
 and runs on the runner's own `python3` instead, failing the step if the
@@ -212,9 +220,55 @@ exactly that: the size arm of its delivery workflow — the tighten step,
 the artifact staging and the commit — and the tests of that delivery.
 Records files a delivery also lands for other gates keep their arms, and
 the delivery workflow itself stays when they do. Beyond the block, the
-adoption adds the `<default branch>-push` environment with its
-`MASTER_PUSH_DEPLOY_KEY` secret, the deploy key itself, and that key as
-the ruleset's `DeployKey` bypass actor; no extra workflow is added.
+adoption adds only what Setting up the deploy key lists; no extra
+workflow is added.
+
+#### Setting up the deploy key
+
+The gate works without a key: pull requests are checked all the same, but
+no run commits the records, so the default-branch run only warns about
+loose ones, and until someone commits a first records file (see Seeding)
+each pull request is judged by its base tree's counts. To have the
+records committed, run these from a clone of the repository as one of its
+administrators, with the [GitHub CLI](https://cli.github.com). They are
+written for a default branch called `main`; for any other, put its name in
+place of `main` throughout. The secret is called `MASTER_PUSH_DEPLOY_KEY`
+whatever the branch is called; there is no second key.
+
+1. Make the key pair:
+
+   ```bash
+   ssh-keygen -t ecdsa -b 384 -N '' -C records-push -f records-key
+   ```
+
+2. Add the public half as a deploy key with write access:
+
+   ```bash
+   gh repo deploy-key add records-key.pub --allow-write --title records-push
+   ```
+
+3. Create the environment and limit it to the default branch:
+
+   ```bash
+   gh api -X PUT 'repos/{owner}/{repo}/environments/main-push' \
+     -F 'deployment_branch_policy[protected_branches]=false' \
+     -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api -X POST 'repos/{owner}/{repo}/environments/main-push/deployment-branch-policies' \
+     -f name=main
+   ```
+
+4. Store the private half as the environment's secret, then delete both
+   files:
+
+   ```bash
+   gh secret set MASTER_PUSH_DEPLOY_KEY --env main-push < records-key
+   rm records-key records-key.pub
+   ```
+
+5. If a ruleset on the default branch requires pull requests or status
+   checks, open it under Settings → Rules → Rulesets, choose **Add
+   bypass** in its bypass list, and add **Deploy keys**. This lets every
+   deploy key with write access past that ruleset.
 
 ## Inputs
 
