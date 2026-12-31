@@ -10,10 +10,14 @@
         5.1,
         5.04,
         2.97,
-        2.62
+        2.62,
+        2.45
       ],
       "tests/test_aggregate.py": [
         1.31
+      ],
+      "tests/test_behind_base.py": [
+        3.91
       ],
       "tests/test_called_block.py": [
         7.25,
@@ -21,7 +25,8 @@
         3.65,
         13.55,
         5.84,
-        9.98
+        9.98,
+        3.84
       ],
       "tests/test_check_seed.py": [
         8.25,
@@ -59,7 +64,8 @@
         53.92,
         74.42,
         93.18,
-        36.32
+        36.32,
+        37.68
       ],
       "tests/test_policy.py": [
         2.56,
@@ -86,7 +92,8 @@
         17.29,
         9.13,
         8.59,
-        7.41
+        7.41,
+        7.13
       ],
       "tests/test_trees_check.py": [
         45.75,
@@ -106,15 +113,20 @@
         13.34,
         26.69,
         29.39,
-        16.88
+        16.88,
+        11.92
       ]
     },
     "ubuntu-latest-py3.15": {
       "tests/test_action.py": [
-        1.28
+        1.28,
+        2.46
       ],
       "tests/test_aggregate.py": [
         0.97
+      ],
+      "tests/test_behind_base.py": [
+        1.92
       ],
       "tests/test_called_block.py": [
         2.93,
@@ -154,7 +166,8 @@
         9.01,
         12.01,
         11.95,
-        7.15
+        7.15,
+        11.51
       ],
       "tests/test_records.py": [
         0.36
@@ -172,7 +185,8 @@
       "tests/test_trees_push.py": [
         12.94,
         9.16,
-        14.67
+        14.67,
+        9.64
       ]
     }
   }
