@@ -444,6 +444,25 @@ pull request is judged by the base tree's counts. A pull request that
 grows an over-ceiling file, or adds one, before the base has records
 commits the exact seed instead.
 
+To write the seed, commit the pull request's other changes first, since
+tighten measures `HEAD`, then run this from the root of the repository:
+
+```bash
+dir=$(mktemp -d)
+sha=$(grep -o 'size-ratchet@[0-9a-f]*' .github/workflows/size-baseline.yml | cut -d@ -f2)
+git clone -q https://github.com/Nitjsefnie-Actions/size-ratchet "$dir"
+git -C "$dir" checkout -q "$sha"
+SIZE_RATCHET_MODE=tighten python3 -I "$dir/run.py"
+git add .github/size-baseline.json
+git commit -m 'chore: seed the size records'
+```
+
+It runs the release the workflow pins. Each input the workflow sets away
+from its default goes on the `python3` line too, under its `SIZE_RATCHET_`
+name in capitals with `_` for `-`, as in
+`SIZE_RATCHET_TREE_BUDGETS='tests/'`; without it the seed differs from
+what the check expects.
+
 Three consequences for an adopting PR:
 
 - **A PR that carries a seed regenerates it on every later commit that
