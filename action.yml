@@ -50,7 +50,9 @@ inputs:
     required: false
     default: 'auto'
   base-ref:
-    description: Git revision whose records bind a check.
+    description: >-
+      Git revision a check compares the head with, at the commit where the
+      head branched off it.
     required: false
     default: ${{ github.event.pull_request.base.sha }}
   stale:

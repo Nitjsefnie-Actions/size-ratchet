@@ -90,7 +90,8 @@ library and the action's own modules only, so nothing from the consumer's
 tree is ever imported or executed, and there is no dependency to install
 or pin.
 
-`auto` checks a pull request against the base revision's records, and on
+`auto` checks a pull request against the records at the commit it branched
+off its base (see Ratchet and records), and on
 a push to the repository's actual default branch it tightens the records
 over that tree and commits the result (see Records on the default
 branch). A pull request need not tighten the entries it loosens: under
@@ -226,7 +227,7 @@ the ruleset's `DeployKey` bypass actor; no extra workflow is added.
 | `records` | `'.github/size-baseline.json'` | Repository-relative records file. |
 | `member` | `''` | Top-level key of the records file holding the baseline map, instead of `baseline`. |
 | `mode` | `'auto'` | Event dispatch above, or exactly `check` / `tighten` to force a mode. |
-| `base-ref` | `${{ github.event.pull_request.base.sha }}` | Git revision whose records bind a check. Required for check, unused by tighten and by the default-branch run. |
+| `base-ref` | `${{ github.event.pull_request.base.sha }}` | Git revision a check compares the head with, at the commit where the head branched off it (see Ratchet and records). Required for check, unused by tighten and by the default-branch run. |
 | `stale` | `'warn'` | `warn` reports a stale record as a notice; `fail` fails the run on one. |
 | `require-tight` | `'false'` | `'true'` fails a check whose touched entries differ from what tighten would write, naming each; entries the pull request leaves untouched stay a stale notice. `'false'` fails only a per-file entry the head raises over the base, lowers below both its base record and its file, or drops while tighten keeps it, a tree budget raised above both its base and the head's total, and growth past what tighten over the base tree would write: a file above the lower of its base record and its base count, or, for a file the base tree does not measure, the lower of its base record and its ceiling, and such an untyped file under `unclassified: fail`; or a tree total above the lower of its base budget and base total without a feature commit (see Ratchet and records and Tree budgets). A default-branch run with no `push-key` warns on each loose entry. A called default-branch run with no `push-key` fails on neither value (see Records on the default branch). |
 | `push-key` | `''` | SSH write deploy key that commits the tightened records on a default-branch push (see Records on the default branch). Empty pushes nothing. |
@@ -302,7 +303,14 @@ map is records. Ceilings live only in `with:`.
   the file. Putting back what tighten writes for an entry the pull
   request dropped or lowered below it raises nothing by hand.
 
-**Check** compares the head tree against the baseline read at `base-ref`,
+**Check** judges what the head changed since it branched off `base-ref`:
+the base revision, its tree and its records are those of the merge base
+of `base-ref` and `HEAD`, so a file, folder or record the base branch
+shrank since then never counts as the pull request's growth. `base-ref`
+itself is the base revision in a shallow checkout, and where the two have
+no merge base or more than one.
+
+It compares the head tree against the baseline read at that revision,
 so a records edit in the head does not loosen the gate, and under either
 `require-tight` it fails when the head raises an entry over the base: a
 record above its base record, or an entry the base map lacks other than
@@ -360,7 +368,7 @@ the records file for a deliberate commit.
 ## Seeding
 
 With no records, tighten records every file over its ceiling at its current
-count. A check whose `base-ref` has no records, against a head that has
+count. A check whose base revision has no records, against a head that has
 none either, judges the head by the base tree: a file over its ceiling
 there may not grow past its base count, and any other file, at or under
 its ceiling at the base or new in the head, may not exceed its ceiling.

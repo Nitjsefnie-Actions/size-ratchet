@@ -55,9 +55,7 @@ def tightened(recorded, sums):
 
 def has_feature_commit(root, base_ref):
     """A shallow or unreadable history raises: it proves neither answer."""
-    shallow = records.subprocess_run(
-        ['git', '-C', str(root), 'rev-parse', '--is-shallow-repository'])
-    if shallow.returncode != 0 or shallow.stdout.strip() != b'false':
+    if not records.full_history(root):
         raise ValueError('cannot read the feature history a raised tree '
                          'budget or a total above the base total needs: the '
                          'repository is shallow or unreadable; '

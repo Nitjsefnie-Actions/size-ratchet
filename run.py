@@ -80,6 +80,7 @@ def main() -> int:
             return deliver.push(root, records_path, env('DEFAULT_BRANCH', ''))
         mode = resolve_mode(requested)
         base = env('BASE_REF', '') if mode == 'check' else ''
+        base = base and records.branch_point(root, base)
         keyed = env('PUSH_KEY_SET', 'false') == 'true'
         called = env('CALLED', 'false') == 'true'
         # Both halves stage into one document: one commit, one push.

@@ -210,6 +210,21 @@ def read_map_at(root: Path, revision: str, records: str, member: str):
                           f'{revision}:{records}', member)
 
 
+def full_history(root: Path) -> bool:
+    shallow = subprocess_run(
+        ['git', '-C', str(root), 'rev-parse', '--is-shallow-repository'])
+    return shallow.returncode == 0 and shallow.stdout.strip() == b'false'
+
+
+def branch_point(root: Path, base_ref: str) -> str:
+    """Where HEAD left ``base_ref``: later base commits are not its change.
+    A shallow history could name a wrong commit, so the base tip stands."""
+    found = subprocess_run(['git', '-C', str(root), 'merge-base', '--all',
+                            '--', base_ref, 'HEAD'])
+    points = found.stdout.decode().split()
+    return points[0] if len(points) == 1 and full_history(root) else base_ref
+
+
 def exists_at(root: Path, revision: str, records: str) -> bool:
     return subprocess_run(['git', '-C', str(root), 'cat-file', '-e', '--',
                            f'{revision}:{records}']).returncode == 0
