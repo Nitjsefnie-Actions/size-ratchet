@@ -110,7 +110,8 @@ def test_a_called_leg_on_any_other_caller_event_reports_success(tmp_path):
     repo = make_repo(tmp_path, branch='master', files={'src/x.py': 'a\n'})
     for event, ref in [('push', 'refs/heads/feature'),
                        ('workflow_dispatch', 'refs/heads/master'),
-                       ('workflow_dispatch', 'refs/heads/feature')]:
+                       ('workflow_dispatch', 'refs/heads/feature'),
+                       ('merge_group', 'refs/heads/gh-readonly-queue/x')]:
         ran, done = run_block_as_called(
             repo, event, ref, {'repository': {'default_branch': 'master'}})
         assert ran == 0, (event, ref)
