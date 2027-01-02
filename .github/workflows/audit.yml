@@ -1,6 +1,7 @@
 name: audit
 on:
   push:
+    branches: [main, master]
   pull_request:
   schedule:
     - cron: '12 4 * * *'
